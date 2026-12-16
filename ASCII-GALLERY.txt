@@ -1,0 +1,16 @@
+SCOUT                    BAT                      ROOSTING BAT             
+          =+O=>                  /o\    \o/                  \o/           
+
+JELLY                    TURTLE                   PREDATORY FISH           
+        ._.    ._.              <##>    <##>             <o=<    <o=>      
+        \|/    /|\               ' '     / \                               
+
+RAY                      EEL                      CAVE SPIDER              
+        \o/    /o\              o~~-    o-~-            \[o]/    /[o]\     
+         |      |                                       /| |\    \| |/     
+
+SENTRY                   FINAL SENTINEL           DAMAGED SCOUT            
+            o                  [=+=]    [=+=]               .+O=>          
+           -#-                 |<o>|    |<#>|                              
+           / \                 [=+=]    [=+=]                              
+

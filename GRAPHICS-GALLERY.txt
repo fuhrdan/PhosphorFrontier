@@ -1,0 +1,16 @@
+SCOUT                    BAT                      ROOSTING BAT             
+          ≡╬▣▰▶                  ◢●◣    ◥●◤                  ◥●◤           
+
+JELLY                    TURTLE                   PREDATORY FISH           
+        ◢▀◣    ◢▀◣              ◀▟▀▙    ◀▟▀▙             ◀◉▰◀    ◀◉▰◢      
+        ╲│╱    ╱│╲               ╵ ╵     ╱ ╲                               
+
+RAY                      EEL                      CAVE SPIDER              
+        ◤◆◥    ◥◆◤              ◉≈≈╴    ◉~≈╶            ╲▙▓▟╱    ╱▙▓▟╲     
+         ╵      ╵                                       ╱╵ ╵╲    ╲╵ ╵╱     
+
+SENTRY                   FINAL SENTINEL           DAMAGED SCOUT            
+            ▪                  ╔═╤═╗    ╔═╤═╗               ░╬▣▰▶          
+           ╞▓╡                 ║◀◉▶║    ║◀●▶║                              
+           ╱ ╲                 ╚═╧═╝    ╚═╧═╝                              
+

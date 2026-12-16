@@ -1,0 +1,155 @@
+import unittest
+from frontier import *
+
+class ClassicTests(unittest.TestCase):
+    def test_mixed_route(self):
+        a,b,c=Route(1),Route(1),Route(2)
+        self.assertEqual(a.top,b.top)
+        self.assertEqual(a.bottom,b.bottom)
+        for i,j,_ in FIXED:
+            self.assertEqual(a.top[i:j],c.top[i:j])
+            self.assertEqual(a.bottom[i:j],c.bottom[i:j])
+        self.assertNotEqual(a.top,c.top)
+        for seed in range(75):
+            r=Route(seed)
+            self.assertTrue(all(f-t>=8 for t,f in zip(r.top,r.bottom)))
+            self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.bottom,r.bottom[1:])))
+            self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.top,r.top[1:])))
+    def test_persistent_direction(self):
+        g=Game();g.step(["8"]);y=g.y
+        g.step();g.step();g.step()
+        self.assertLess(g.y,y)
+        self.assertEqual(g.dy,-1)
+        g.step(["5"]);y=g.y
+        g.step();g.step();self.assertEqual(g.y,y)
+    def test_damage_and_descent(self):
+        g=Game();g.damage("hit");self.assertEqual(g.hull,1)
+        g.step(["8"]);y=g.y;g.step();self.assertGreater(g.y,y)
+        g.cooldown=0;g.damage("hit");self.assertTrue(g.finished)
+    def test_land_repair_and_restart(self):
+        g=Game(42)
+        g.route.enemies=[]
+        g.x=next(x for x in range(8,56) if all(g.route.flat(x+i) for i in range(4)))
+        g.damage("hit");g.y=g.route.bottom[g.wx]-SHIP_HEIGHT-1
+        for _ in range(3):g.step(["2"])
+        self.assertTrue(g.landed)
+        mile=g.mile
+        for _ in range(16):g.step()
+        self.assertEqual(g.hull,2)
+        self.assertTrue(g.repaired)
+        self.assertEqual(g.mile,mile)
+        cp=g.new_checkpoint
+        self.assertIsNotNone(cp)
+        resumed=Game(42,checkpoint=cp)
+        self.assertTrue(resumed.landed)
+        self.assertEqual(resumed.mile,mile)
+        g.step(["t"]);self.assertFalse(g.landed)
+    def test_flat_only(self):
+        g=Game()
+        g.x=47;g.mile=0
+        x=next(x for x in range(35,59) if not g.route.flat(x))
+        g.x=x-1
+        g.y=g.route.bottom[x]-SHIP_HEIGHT;g.tick=1
+        g.step(["2"])
+        self.assertFalse(g.landed)
+    def test_assist(self):
+        g=Game(assist=True);g.damage("hit",fatal=True);self.assertEqual(g.hull,2)
+    def test_render(self):
+        for m in (0,250,600,1100,1600):
+            g=Game(42);g.mile=m;g.y=g.route.safe(g.wx,g.y)
+            frame=g.render();self.assertFalse(frame.isascii())
+            self.assertEqual(len(frame.splitlines()),25)
+            self.assertTrue(all(len(s)==80 for s in frame.splitlines()))
+            self.assertNotIn("HULL:",frame)
+            self.assertNotIn("."*6,frame)
+    def test_graphics_modes(self):
+        from graphics import art
+        for mode in ("unicode","cp437","ascii"):
+            g=Game(42,graphics=mode)
+            frame=g.render()
+            self.assertTrue(all(len(row)==80 for row in frame.splitlines()))
+            if mode=="ascii":
+                self.assertTrue(frame.isascii())
+            if mode=="cp437":
+                frame.encode("cp437")
+            if mode=="unicode":
+                self.assertIn("≡╬▣▰▶",frame)
+            table=art(mode)
+            self.assertEqual(set(table),{"ship","damaged","float","cutter","eel","gun","crawler","sentinel","bat","rest_bat","turtle","fish"})
+            for sprite in table.values():
+                self.assertTrue(all(len(row)==len(sprite[0]) for row in sprite))
+        self.assertTrue(all(ord(c)<0x10000 for row in art().values() for line in row for c in line))
+    def test_stock_glyphs(self):
+        from graphics import FRAMES, sprite, occupied
+        self.assertEqual(sprite("bat","unicode",0),("◢●◣",))
+        self.assertEqual(sprite("bat","unicode",5),("◥●◤",))
+        self.assertEqual(len(sprite("ship")[0]),5)
+        self.assertEqual(len(sprite("ship")),1)
+        for mode,table in FRAMES.items():
+            for key,frames in table.items():
+                for frame in frames:
+                    self.assertTrue(all(len(r)==len(frames[0][0]) for r in frame))
+                    self.assertTrue(all(not (0xe000<=ord(c)<=0xf8ff) for row in frame for c in row))
+                    if mode=="cp437":"".join(frame).encode("cp437")
+                    if mode=="ascii":self.assertTrue("".join(frame).isascii())
+    def test_resting_bat_wakes(self):
+        g=Game(42)
+        bat=Enemy(g.wx+12,g.y+2,"rest_bat",1,g.wx+12)
+        g.route.enemies=[bat];g.advance_enemies()
+        self.assertEqual(bat.kind,"bat")
+    def test_exact_ship_collision(self):
+        g=Game()
+        self.assertEqual(len(g.ship_cells()),5)
+        self.assertFalse((g.wx,g.y+1) in g.ship_cells())
+        g.route.enemies=[]
+        g.shots=[Bolt(g.wx+5,g.y+1,-1,0,True)]
+        g.advance_bolts()
+        self.assertEqual(g.hull,2)
+    def test_speed(self):
+        self.assertAlmostEqual(1/TICK, .8/.095)
+    def test_four_shot_keys(self):
+        self.assertEqual(GUNS, {"s":(-1,0),"d":(1,0),"e":(1,-1),"c":(1,1)})
+        for key,direction in GUNS.items():
+            g=Game(42)
+            g.route.enemies=[]
+            g.step([key])
+            self.assertEqual(len(g.shots),1,key)
+            self.assertEqual((g.shots[0].dx,g.shots[0].dy),direction)
+        for key in ("space","a","w","x","z"):
+            g=Game()
+            g.route.enemies=[]
+            g.step([key])
+            self.assertEqual(g.shots,[],key)
+        g=Game();g.fire(0,1);self.assertEqual(g.shots,[])
+    def test_enemy_fire(self):
+        from graphics import bolt,FRAMES
+        for mode in MODES:
+            self.assertEqual(bolt(mode,True,-1,0),"*")
+            self.assertTrue(all("*" not in row for frames in FRAMES[mode].values() for frame in frames for row in frame))
+            g=Game(42,graphics=mode);g.route.enemies=[]
+            g.shots=[Bolt(g.wx+10,g.y,-1,0,True)]
+            self.assertIn("*",g.render())
+        self.assertEqual(set(SHOOT_PERIOD),{"gun","sentinel"})
+        for kind in SPRITES:
+            if kind in ("ship","damaged"):continue
+            g=Game()
+            x=g.wx+25
+            g.route.enemies=[Enemy(x,g.y,kind,2,x,0)]
+            if kind in SHOOT_PERIOD:
+                g.tick=SHOOT_PERIOD[kind]
+                g.advance_enemies()
+                self.assertTrue(any(b.enemy for b in g.shots),kind)
+            else:
+                for tick in range(1,150):
+                    g.tick=tick
+                    g.advance_enemies()
+                self.assertFalse(any(b.enemy for b in g.shots),kind)
+    def test_full_assisted_demo(self):
+        for seed in (1,42,90):
+            g=Game(seed,True)
+            for _ in range(6000):
+                g.step(demo_keys(g))
+                if g.finished:break
+            self.assertTrue(g.win)
+
+if __name__=="__main__":unittest.main(verbosity=2)
