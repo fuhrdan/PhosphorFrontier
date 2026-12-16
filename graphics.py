@@ -79,3 +79,7 @@ def bolt(mode,hostile,dx,dy):
     if mode=="unicode":return "─" if dy==0 else "│" if dx==0 else "╱" if dx*dy<0 else "╲"
     if mode=="cp437":return "─" if dy==0 else "│" if dx==0 else "/" if dx*dy<0 else "\\"
     return "-" if dy==0 else "|" if dx==0 else "/" if dx*dy<0 else "\\"
+
+
+def landing_gear(mode="unicode"):
+    return " L L " if mode=="ascii" else " ╧ ╧ "

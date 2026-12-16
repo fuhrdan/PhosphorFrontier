@@ -14,3 +14,7 @@ SENTRY                   FINAL SENTINEL           DAMAGED SCOUT
            -#-                 |<o>|    |<#>|                              
            / \                 [=+=]    [=+=]                              
 
+LANDED SCOUT             
+          =+O=>          
+           L L           
+

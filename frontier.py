@@ -10,32 +10,19 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from terminal import Terminal, PALETTES
-from graphics import art, sprite, occupied, surface, bolt, MODES
+from graphics import art, sprite, occupied, surface, bolt, MODES, landing_gear
+from terrain import build, FIXED, LENGTH, ROUTE_REVISION
 
-W, H, LENGTH = 80, 24, 1760
+W, H = 80, 24
 TICK = .095 / .8  # 20% fewer game ticks per second than v0.5.0
 SAVE = Path(__file__).with_name("FRONTIER.DAT")
 SPRITES = art()
 SHIP = SPRITES["ship"]
 SHIP_HALF = len(SHIP[0])//2
 SHIP_HEIGHT = len(SHIP)
+LAND_HEIGHT = SHIP_HEIGHT+1
 GROUNDED = {"gun","rest_bat"}
 CEILING = {"crawler"}
-# Fixed landmarks alternate with randomly generated passages. Each entry is
-# (world column, upper boundary, lower boundary); all points are original.
-FIXED = [
-    (0, 220, [(0,5,22),(8,1,19),(14,1,19),(24,6,22),(33,2,18),
-              (42,2,18),(52,8,22),(62,4,17),(70,4,17),(79,1,22),
-              (90,5,19),(101,5,19),(120,5,22),(144,6,22),(160,5,19),
-              (178,5,19),(219,5,22)]),
-    (520, 745, [(520,5,22),(540,5,22),(557,7,19),(580,7,19),(595,3,22),
-                (620,3,22),(638,6,17),(660,6,17),(675,1,21),(702,4,21),(744,4,22)]),
-    (1090, 1290, [(1090,4,22),(1113,4,22),(1130,7,20),(1154,7,20),
-                  (1176,3,16),(1194,3,16),(1212,5,22),(1240,5,22),
-                  (1257,7,19),(1289,5,22)]),
-    (1540, LENGTH, [(1540,5,22),(1563,5,22),(1586,7,19),(1601,7,19),
-                     (1621,3,22),(1650,3,22),(1690,3,22),(1759,3,22)]),
-]
 DIRS={"7":(-1,-1),"8":(0,-1),"9":(1,-1),
       "4":(-1,0),"5":(0,0),"6":(1,0),
       "1":(-1,1),"2":(0,1),"3":(1,1),
@@ -44,21 +31,6 @@ GUNS={"s":(-1,0),"d":(1,0),"e":(1,-1),"c":(1,1)}
 SHOOT_PERIOD={"gun":42,"sentinel":22}
 
 def clip(n,lo,hi): return max(lo,min(hi,n))
-
-def segment(points,top,bottom):
-    # Preserve the authored/generative control points, but in between
-    # them use long flat ledges and contiguous one-column diagonal steps.
-    # This makes real diagonal glyphs join instead of "staircase" lines.
-    def transition(a,b,x):
-        delta=b-a
-        span=abs(delta)
-        if not span:return a
-        return a+(1 if delta>0 else -1)*min(span,max(0,x))
-    for (a,t,f),(b,u,g) in zip(points,points[1:]):
-        for x in range(a,b+1):
-            offset=x-a
-            top[x]=transition(t,u,offset-(b-a-abs(u-t))//2)
-            bottom[x]=transition(f,g,offset-(b-a-abs(g-f))//2)
 
 @dataclass
 class Enemy:
@@ -82,26 +54,8 @@ class Bolt:
 class Route:
     def __init__(self,seed):
         self.seed=seed
-        self.top=[0]*LENGTH
-        self.bottom=[0]*LENGTH
-        self.fixed=[False]*LENGTH
+        self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones=build(seed)
         rng=random.Random(seed)
-        for a,b,pts in FIXED:
-            segment(pts,self.top,self.bottom)
-            self.fixed[a:b]=[True]*(b-a)
-        for (_,a,prev),(b,_,following) in zip(FIXED,FIXED[1:]):
-            _,t,f=prev[-1]
-            points=[(a-1,t,f)]
-            x=a-1
-            while x+40<b:
-                x+=rng.randint(11,21)
-                t=clip(t+rng.choice((-2,-1,0,1,2)),-1,9)
-                f=clip(f+rng.choice((-3,-2,-1,1,2,3)),max(16,t+9),23)
-                points.append((x,t,f))
-                x+=rng.randint(8,15)
-                points.append((x,t,f))
-            points.append(following[0])
-            segment(points,self.top,self.bottom)
         self.enemies=[]
         placements=[(37,"rest_bat"),(45,"float"),(52,"bat"),(66,"turtle"),(88,"crawler"),
                     (100,"fish"),(128,"eel"),(156,"rest_bat"),(178,"gun"),(207,"cutter"),
@@ -134,7 +88,18 @@ class Route:
         return all(self.clear(v,r) for v in range(x-SHIP_HALF,x+SHIP_HALF+1) for r in range(y,y+SHIP_HEIGHT))
 
     def flat(self,x):
-        return SHIP_HALF+1<=x<LENGTH-SHIP_HALF-1 and len(set(self.bottom[x-SHIP_HALF:x+SHIP_HALF+2]))==1
+        # The two landing legs span three cells. A shorter shelf is legal
+        # if the five-cell body is clear of adjacent slopes.
+        return (SHIP_HALF+1<=x<LENGTH-SHIP_HALF-1
+                and len(set(self.bottom[x-1:x+3]))==1
+                and self.fit(x,self.bottom[x]-LAND_HEIGHT)
+                and self.gear_clear(x,self.bottom[x]-LAND_HEIGHT))
+
+    def gear_clear(self,x,y):
+        return all(self.clear(v,y+SHIP_HEIGHT) for v in (x-1,x+1))
+
+    def landing_y(self,x):
+        return self.bottom[x]-LAND_HEIGHT
 
     def safe(self,x,y):
         candidates=[r for r in range(H-SHIP_HEIGHT+1) if self.fit(x,r)]
@@ -153,11 +118,12 @@ class Game:
         self.assist=assist
         self.mile=0
         self.x=15
-        self.y=11
+        self.y=self.route.safe(self.wx,11)
         self.dx,self.dy=0,0
         self.tick=0
         self.hull=2
         self.landed=False
+        self.gear=False
         self.repaired=False
         self.repair=0
         self.cooldown=0
@@ -174,8 +140,9 @@ class Game:
             self.x=clip(int(checkpoint["x"]),7,60)
             self.y=self.route.safe(self.wx,int(checkpoint["y"]))
             if self.route.flat(self.wx):
-                self.y=self.route.bottom[self.wx]-SHIP_HEIGHT
+                self.y=self.route.landing_y(self.wx)
                 self.landed=True
+                self.gear=True
                 self.repaired=True
             for en in self.route.enemies:
                 if en.born<self.mile: en.alive=False
@@ -185,7 +152,8 @@ class Game:
 
     def craft(self):
         # One-row, five-cell literal scout; the rear cell shows damage.
-        return self.art["ship" if self.hull==2 else "damaged"]
+        body=self.art["ship" if self.hull==2 else "damaged"]
+        return body+(landing_gear(self.graphics),) if self.gear or self.landed else body
 
     def damage(self,reason,fatal=False):
         if self.finished or self.assist: return
@@ -203,9 +171,10 @@ class Game:
             self.repair=0
 
     def land(self):
-        self.y=self.route.bottom[self.wx]-SHIP_HEIGHT
+        self.y=self.route.landing_y(self.wx)
         self.dx=self.dy=0
         self.landed=True
+        self.gear=True
         self.repaired=False
         self.repair=0
 
@@ -233,6 +202,7 @@ class Game:
                 self.fire(*GUNS[k])
             elif k=="t" and self.landed and self.repaired:
                 self.landed=False
+                self.gear=False
                 self.y=max(self.route.top[self.wx]+1,self.y-1)
                 self.dx,self.dy=0,-1
         if self.landed:
@@ -241,7 +211,7 @@ class Game:
                 if self.repair>=15:
                     self.hull=2
                     self.repaired=True
-                    self.new_checkpoint={"seed":self.seed,"mile":self.mile,"x":self.x,"y":self.y}
+                    self.new_checkpoint={"route_revision":ROUTE_REVISION,"seed":self.seed,"mile":self.mile,"x":self.x,"y":self.y}
             return
         if self.mile<LENGTH-W:
             self.mile+=1
@@ -251,10 +221,15 @@ class Game:
             # If damaged, descent cannot be cancelled but horizontal steering
             # stays responsive; choose a suitable flat surface below.
             ny=self.y+dy
-            if dy>0 and self.route.flat(self.wx) and ny>=self.route.bottom[self.wx]-SHIP_HEIGHT and self.y<=self.route.bottom[self.wx]-SHIP_HEIGHT:
+            if dy>0 and self.route.flat(self.wx) and ny>=self.route.landing_y(self.wx) and self.y<=self.route.landing_y(self.wx):
                 self.land()
                 return
             self.y=ny
+        # Extend the landing legs during the final descent; retract on
+        # leveling out, climbing, or taking off. Avoid drawing into terrain.
+        descending=self.hull==1 or self.dy>0
+        self.gear=(descending and self.y>=self.route.landing_y(self.wx)-2
+                   and self.route.gear_clear(self.wx,self.y))
         if not self.route.fit(self.wx,self.y):
             if self.assist:
                 self.y=self.route.safe(self.wx,self.y)
@@ -269,7 +244,8 @@ class Game:
         return {(e.x+dx,e.y+dy) for dx,dy in occupied(e.kind,self.graphics,self.tick,e.phase)}
 
     def ship_cells(self):
-        return {(self.wx+dx,self.y+dy) for dx,dy in occupied("ship" if self.hull==2 else "damaged",self.graphics)}
+        return {(self.wx+i-len(row)//2,self.y+j) for j,row in enumerate(self.craft())
+                for i,ch in enumerate(row) if ch!=" "}
 
     def enemy_frame(self,e):
         return sprite(e.kind,self.graphics,self.tick,e.phase)
@@ -360,6 +336,7 @@ class Game:
         for j,r in enumerate(self.craft()):
             paint(self.x-SHIP_HALF,self.y+j,r)
         status=f"Mile: {self.mile:4d}  Hull: {'■'*self.hull if self.graphics!='ascii' else '#'*self.hull:<2}    PHOSPHOR FRONTIER     {max(0,LENGTH-W-self.mile):4d} miles remaining"
+        if self.gear and not self.landed:status=f"Mile: {self.mile:4d}  Landing gear down - descend onto a flat ledge."
         if self.hull==1 and not self.landed:status=f"Mile: {self.mile:4d}            D A M A G E D - LAND QUICKLY"
         if self.landed:
             status=f"Mile: {self.mile:4d}   Craft ready. Mile recorded. Press T to take off." if self.repaired else f"Mile: {self.mile:4d}   Repairing craft..."
@@ -370,7 +347,7 @@ class Game:
 def read_checkpoint():
     try:
         o=json.loads(SAVE.read_text(encoding="ascii"))
-        if all(type(o[k]) is int for k in ("seed","mile","x","y")):return o
+        if isinstance(o,dict) and o.get("route_revision")==ROUTE_REVISION and all(type(o[k]) is int for k in ("seed","mile","x","y")):return o
     except (OSError,ValueError,KeyError,TypeError):pass
     return None
 
@@ -395,7 +372,7 @@ def intro(seed,checkpoint,graphics="unicode"):
           11:"4 5 6       5 levels out; arrows also work.",
           12:"1 2 3       S fires backward; D fires forward.",
           14:"E fires up-right; C fires down-right. Enemy shots: *",
-          16:"One hit damages your craft. Land on flat ground to repair.",
+          16:"One hit damages your craft. Descend onto a flat ledge to repair.",
           17:"T takes off. P pauses. ESC returns to this screen.",
           20:"Press ENTER to begin the expedition.",
           23:f"Route seed: {seed}  |  N: new seed  |  Q: quit"}
@@ -405,7 +382,10 @@ def intro(seed,checkpoint,graphics="unicode"):
 
 def demo_keys(game):
     if game.landed:return ["t"] if game.repaired else []
-    target=(game.route.top[min(LENGTH-1,game.wx+7)]+game.route.bottom[min(LENGTH-1,game.wx+7)])//2
+    target=game.route.safe(min(LENGTH-SHIP_HALF-2,game.wx+3),game.y)
+    if target==game.y:
+        v=min(LENGTH-1,game.wx+4)
+        target=(game.route.top[v]+game.route.bottom[v])//2
     boss=game.route.enemies[-1]
     if boss.x-game.wx<60:target=boss.y
     target=game.route.safe(game.wx,target)

@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.5.1 — Native Terminal Edition
+# PHOSPHOR FRONTIER v0.6.0 — Native Terminal Edition
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -40,25 +40,45 @@ Only sentries and the final sentinel shoot; all hostile shots use *.
 P pauses; Q/Esc goes back to the title.
 
 The craft has two hits. First hit damages it and forces descent; steer toward
-a flat surface at least as wide as the five-character scout. Second hit or
-terrain collision ends the run. After landing, the ship repairs itself and
-records a checkpoint in FRONTIER.DAT. Press T to take off. Choose R at the
+a short flat ledge. The two landing legs automatically extend during the final
+descent and retract on takeoff. Both feet must fit on level terrain and the
+five-cell scout body must clear neighboring slopes. Second hit or terrain
+collision ends the run. The world stops scrolling while landed; after about
+two seconds the ship repairs itself and records a checkpoint in FRONTIER.DAT.
+Press T to take off. Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
 is optional and prevents damage. The demo never writes checkpoints.
+
+**Save compatibility:** v0.6.0 uses a new route geometry revision. Earlier
+checkpoints are ignored rather than resumed at an unsafe location.
 
 ## Expedition
 
 An 80×25 terminal grid with connected contour terrain, original fixed passages
-alternating with seeded random sections, variations of flying/swimming enemies,
+alternating with seeded random sections. Short, steep floor contours give way
+to occasional landing shelves, and descending ceilings form tight cave passages.
+For seed 42, about 18% of route positions are suitable landing centers (about
+81% in v0.5.1). The narrowest passages preserve six usable rows across the
+scout's width. The expedition includes variations of flying/swimming enemies,
 resting bats that wake, ceiling crawlers, ground sentries, and a final sentinel.
 All sprites and levels are original. No original YWING game assets or data are
 distributed. The one-row scout and literal character sprites replace the
 custom-font experiment from v0.4.
 
+## What's new in v0.6.0
+
+- Craggy floor and ceiling terrain, with shorter runs and less flat ground.
+- Deliberate constrictions in fixed sections and seeded random overhangs.
+- Two visible landing legs, automatic deployment/retraction, and shorter legal ledges.
+- Terrain-only reachability checks across 100 route seeds.
+- The previous flight speed, four firing directions and two-hit hull remain unchanged.
+
+See REFERENCE-NOTES.md for the design observations from the original Heathkit game.
+
 ## Review actual graphics
 
 Run `py -3 gallery.py`, `py -3 gallery.py --graphics cp437` or
-`py -3 frontier.py --snapshot 55 --seed 42` to review text without playing.
+`py -3 frontier.py --snapshot 75 --seed 42` to review text without playing.
 The optional Pillow preview script generates a visual snapshot of the actual
 game buffer using a conventional monospace font; Pillow isn't needed to play.
 
@@ -68,6 +88,7 @@ game buffer using a conventional monospace font; Pillow isn't needed to play.
 
 Automated tests cover all three graphics modes, one-row ship geometry, the
 approved bat frames, four-key firing, visible enemy shots, waking behavior, fixed and generated terrain, damage,
-landing, repair and checkpoint, exact-size buffers, and assisted missions.
+landing, visible gear, repair and checkpoint, exact-size buffers, 100-seed
+terrain reachability, and assisted missions.
 Native terminal input and rendering are tested using a Linux pseudo-terminal.
 Windows itself has not been tested in this environment.

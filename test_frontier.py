@@ -12,7 +12,7 @@ class ClassicTests(unittest.TestCase):
         self.assertNotEqual(a.top,c.top)
         for seed in range(75):
             r=Route(seed)
-            self.assertTrue(all(f-t>=8 for t,f in zip(r.top,r.bottom)))
+            self.assertTrue(all(f-t>=7 for t,f in zip(r.top,r.bottom)))
             self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.bottom,r.bottom[1:])))
             self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.top,r.top[1:])))
     def test_persistent_direction(self):
@@ -30,7 +30,7 @@ class ClassicTests(unittest.TestCase):
         g=Game(42)
         g.route.enemies=[]
         g.x=next(x for x in range(8,56) if all(g.route.flat(x+i) for i in range(4)))
-        g.damage("hit");g.y=g.route.bottom[g.wx]-SHIP_HEIGHT-1
+        g.damage("hit");g.y=g.route.landing_y(g.wx)-1
         for _ in range(3):g.step(["2"])
         self.assertTrue(g.landed)
         mile=g.mile
@@ -49,7 +49,7 @@ class ClassicTests(unittest.TestCase):
         g.x=47;g.mile=0
         x=next(x for x in range(35,59) if not g.route.flat(x))
         g.x=x-1
-        g.y=g.route.bottom[x]-SHIP_HEIGHT;g.tick=1
+        g.y=g.route.landing_y(x);g.tick=1
         g.step(["2"])
         self.assertFalse(g.landed)
     def test_assist(self):
@@ -144,6 +144,53 @@ class ClassicTests(unittest.TestCase):
                     g.tick=tick
                     g.advance_enemies()
                 self.assertFalse(any(b.enemy for b in g.shots),kind)
+    def test_route_difficulty_and_reachability(self):
+        # For each seed, check full-route terrain-only navigation at a fixed
+        # horizontal screen position, with vertical motion every other tick.
+        for seed in range(100):
+            r=Route(seed)
+            eligible=sum(r.flat(i) for i in range(LENGTH))/LENGTH
+            self.assertGreater(eligible,.10,seed)
+            self.assertLess(eligible,.28,seed)
+            self.assertTrue(any(b-a<=8 for a,b in zip(r.top,r.bottom)),seed)
+            reachable={Game(seed).y}
+            for x in range(16,LENGTH-SHIP_HALF-1):
+                candidates=set(range(max(r.top[x-2:x+4])+1,min(r.bottom[x-2:x+4])))
+                if (x-15)%2==0:
+                    reachable={y+dy for y in reachable for dy in (-1,0,1)}
+                reachable &= candidates
+                self.assertTrue(reachable,(seed,x))
+    def test_landing_gear(self):
+        for mode in MODES:
+            g=Game(42,graphics=mode)
+            g.route.enemies=[]
+            g.x=next(x for x in range(8,55) if all(g.route.flat(x+i) for i in range(5)))
+            g.y=g.route.landing_y(g.wx)-2
+            g.step(["2"])
+            self.assertTrue(g.gear)
+            self.assertFalse(g.landed)
+            self.assertEqual(g.craft()[1]," L L " if mode=="ascii" else " ╧ ╧ ")
+            self.assertTrue((g.wx-1,g.y+1) in g.ship_cells())
+            self.assertTrue((g.wx+1,g.y+1) in g.ship_cells())
+            for i in range(6):
+                g.step(["2"])
+                if g.landed:break
+            self.assertTrue(g.landed)
+            self.assertEqual(g.y+1,g.route.bottom[g.wx]-1)
+            self.assertTrue(g.gear)
+            for _ in range(16):g.step()
+            self.assertEqual(g.new_checkpoint["route_revision"],ROUTE_REVISION)
+            self.assertTrue(g.repaired)
+            g.step(["t"])
+            self.assertFalse(g.landed)
+            self.assertFalse(g.gear)
+            self.assertEqual(len(g.craft()),1)
+    def test_short_shelf(self):
+        r=Route(42)
+        x=next(x for x in range(3,LENGTH-3) if r.flat(x) and len(set(r.bottom[x-2:x+4]))>1)
+        self.assertEqual(len(set(r.bottom[x-1:x+3])),1)
+        self.assertTrue(r.fit(x,r.landing_y(x)))
+        self.assertTrue(r.gear_clear(x,r.landing_y(x)))
     def test_full_assisted_demo(self):
         for seed in (1,42,90):
             g=Game(seed,True)

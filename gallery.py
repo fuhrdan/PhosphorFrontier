@@ -1,12 +1,12 @@
 """Print the literal sprites as native terminal text."""
-from graphics import FRAMES,MODES
+from graphics import FRAMES,MODES,landing_gear
 import argparse,sys
 NAMES=(("ship","SCOUT"),("bat","BAT"),("rest_bat","ROOSTING BAT"),
        ("float","JELLY"),("turtle","TURTLE"),("fish","PREDATORY FISH"),
        ("cutter","RAY"),("eel","EEL"),("crawler","CAVE SPIDER"),
-       ("gun","SENTRY"),("sentinel","FINAL SENTINEL"),("damaged","DAMAGED SCOUT"))
+       ("gun","SENTRY"),("sentinel","FINAL SENTINEL"),("damaged","DAMAGED SCOUT"),("landed","LANDED SCOUT"))
 def gallery(mode="unicode"):
-    table=FRAMES[mode];lines=[]
+    table=dict(FRAMES[mode]);table["landed"]=(table["ship"][0]+(landing_gear(mode),),);lines=[]
     for k in range(0,len(NAMES),3):
         group=NAMES[k:k+3]
         lines.append("".join(name.ljust(25) for key,name in group))
