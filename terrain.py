@@ -14,7 +14,10 @@ FIXED=[
     (1540,LENGTH,((32,66),(86,118))),
 ]
 MIN_GAP=7
-ROUTE_REVISION=2
+ROUTE_REVISION=3
+ENTRANCE_END=70
+OPEN_ROOF=-1
+OPEN_FLOOR=24
 
 def clip(n,a,b):return max(a,min(b,n))
 
@@ -90,6 +93,22 @@ def _section(n,rng,zones,first=False,last=False):
     requested[0]=requested[-1]=4
     return _limit_slopes(requested),floor,pads
 
+def _open_entrance(roof,floor,pads):
+    """Original surface approach: blank sky, rising ground, then a cave roof.
+
+    Offscreen profiles are the limits of the flight field, not landable terrain.
+    Blend back to the existing fixed cave by column 70.
+    """
+    for x in range(ENTRANCE_END):
+        roof[x]=max(OPEN_ROOF,roof[ENTRANCE_END]-(ENTRANCE_END-x))
+    # An incline enters from below, then a small first recovery shelf.
+    for x in range(48):
+        if x<37:floor[x]=min(OPEN_FLOOR,18+37-x)
+        elif x<=46:floor[x]=18
+        else:floor[x]=19
+    pads[:]=[(37,46)]+[(a,b) for a,b in pads if a>=48]
+
+
 def build(seed):
     roof=[0]*LENGTH;floor=[0]*LENGTH;fixed=[False]*LENGTH
     pads=[];zones=[]
@@ -108,4 +127,5 @@ def build(seed):
         fixed[a:b]=[known]*(b-a)
         pads.extend((a+u,a+v) for u,v in p)
         zones.extend((a+u,a+v) for u,v in z)
+    _open_entrance(roof,floor,pads)
     return roof,floor,fixed,pads,zones

@@ -1,4 +1,6 @@
 import unittest
+import tempfile
+from unittest.mock import patch
 from frontier import *
 
 class ClassicTests(unittest.TestCase):
@@ -191,6 +193,46 @@ class ClassicTests(unittest.TestCase):
         self.assertEqual(len(set(r.bottom[x-1:x+3])),1)
         self.assertTrue(r.fit(x,r.landing_y(x)))
         self.assertTrue(r.gear_clear(x,r.landing_y(x)))
+    def test_open_approach(self):
+        for mode in MODES:
+            g=Game(42,graphics=mode)
+            r=g.route
+            self.assertTrue(all(r.top[x]==-1 for x in range(60)))
+            self.assertTrue(all(r.bottom[x]==H for x in range(31)))
+            self.assertFalse(any(r.flat(x) for x in range(31)))
+            self.assertTrue(r.fit(g.wx,0))
+            self.assertTrue(r.fit(g.wx,H-1))
+            frame=g.render().splitlines()
+            for y,row in enumerate(frame[:-1]):
+                for x,ch in enumerate(row[:30]):
+                    self.assertEqual(ch,g.craft()[0][x-13] if y==g.y and 13<=x<18 else " ")
+            self.assertTrue(any(ch!=" " for row in frame[:8] for ch in row[66:]))
+            self.assertTrue(any(r.flat(x) for x in range(37,47)))
+            g.route.enemies=[]
+            g.y=0
+            for _ in range(4):g.step(["8"])
+            self.assertEqual(g.y,0)
+            self.assertFalse(g.finished)
+            g.y=H-1
+            for _ in range(4):g.step(["2"])
+            self.assertEqual(g.y,H-1)
+            self.assertFalse(g.gear)
+            self.assertFalse(g.landed)
+            self.assertFalse(g.finished)
+    def test_checkpoint_entrance_revision(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"FRONTIER.DAT"
+            with patch("frontier.SAVE",path):
+                r=Route(42)
+                # The old starting shelf does not exist anymore.
+                write_checkpoint(dict(route_revision=2,seed=42,mile=0,x=25,y=15))
+                self.assertIsNone(read_checkpoint())
+                x=next(x for x in range(80,130) if r.flat(x))
+                cp=dict(route_revision=2,seed=42,mile=x-20,x=20,y=r.landing_y(x))
+                write_checkpoint(cp)
+                upgraded=read_checkpoint()
+                self.assertEqual(upgraded["route_revision"],ROUTE_REVISION)
+                self.assertTrue(Game(42,checkpoint=upgraded).landed)
     def test_full_assisted_demo(self):
         for seed in (1,42,90):
             g=Game(seed,True)

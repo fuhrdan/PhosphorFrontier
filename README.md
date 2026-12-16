@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.6.0 — Native Terminal Edition
+# PHOSPHOR FRONTIER v0.6.1 — Native Terminal Edition
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -49,8 +49,10 @@ Press T to take off. Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
 is optional and prevents damage. The demo never writes checkpoints.
 
-**Save compatibility:** v0.6.0 uses a new route geometry revision. Earlier
-checkpoints are ignored rather than resumed at an unsafe location.
+**Save compatibility:** v0.6.1 changes the first 70 columns of the route.
+Checkpoints from v0.6.0 beyond the entrance remain compatible if the saved
+landing site is still valid. Earlier checkpoints and old entrance saves are
+ignored rather than resumed at an unsafe location.
 
 ## Expedition
 
@@ -65,6 +67,14 @@ All sprites and levels are original. No original YWING game assets or data are
 distributed. The one-row scout and literal character sprites replace the
 custom-font experiment from v0.4.
 
+## What's new in v0.6.1
+
+- Open surface approach: start in blank sky with no overhead roof.
+- Ground rises from below the screen to a short first landing ledge.
+- The overhead cavern contour arrives near the right edge of the opening.
+- The first enemies are farther away from the starting ship.
+- Later terrain, speed, graphics, and controls are unchanged from v0.6.0.
+
 ## What's new in v0.6.0
 
 - Craggy floor and ceiling terrain, with shorter runs and less flat ground.
@@ -78,7 +88,7 @@ See REFERENCE-NOTES.md for the design observations from the original Heathkit ga
 ## Review actual graphics
 
 Run `py -3 gallery.py`, `py -3 gallery.py --graphics cp437` or
-`py -3 frontier.py --snapshot 75 --seed 42` to review text without playing.
+`py -3 frontier.py --snapshot 0 --seed 42` to review text without playing.
 The optional Pillow preview script generates a visual snapshot of the actual
 game buffer using a conventional monospace font; Pillow isn't needed to play.
 

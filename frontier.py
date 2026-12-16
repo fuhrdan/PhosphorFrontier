@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from terminal import Terminal, PALETTES
 from graphics import art, sprite, occupied, surface, bolt, MODES, landing_gear
-from terrain import build, FIXED, LENGTH, ROUTE_REVISION
+from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END
 
 W, H = 80, 24
 TICK = .095 / .8  # 20% fewer game ticks per second than v0.5.0
@@ -57,7 +57,7 @@ class Route:
         self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones=build(seed)
         rng=random.Random(seed)
         self.enemies=[]
-        placements=[(37,"rest_bat"),(45,"float"),(52,"bat"),(66,"turtle"),(88,"crawler"),
+        placements=[(54,"float"),(61,"bat"),(66,"turtle"),(79,"rest_bat"),(88,"crawler"),
                     (100,"fish"),(128,"eel"),(156,"rest_bat"),(178,"gun"),(207,"cutter"),
                     (557,"bat"),(580,"fish"),(610,"crawler"),(650,"gun"),(700,"float"),
                     (1135,"float"),(1198,"eel"),(1238,"crawler"),(1255,"gun"),
@@ -71,7 +71,7 @@ class Route:
             width=len(SPRITES[k][0])//2
             if k in GROUNDED or k in CEILING:
                 edge=self.bottom if k in GROUNDED else self.top
-                candidates=[j for j in range(max(width,x-12),min(LENGTH-width-2,x+13)) if len(set(edge[j-width:j+width+2]))==1]
+                candidates=[j for j in range(max(width,x-12),min(LENGTH-width-2,x+13)) if 0<=edge[j]<H and len(set(edge[j-width:j+width+2]))==1]
                 if candidates:x=min(candidates,key=lambda j:abs(j-x))
                 elif k in GROUNDED:k="bat"
                 else:k="cutter"
@@ -91,6 +91,7 @@ class Route:
         # The two landing legs span three cells. A shorter shelf is legal
         # if the five-cell body is clear of adjacent slopes.
         return (SHIP_HALF+1<=x<LENGTH-SHIP_HALF-1
+                and self.bottom[x]<H
                 and len(set(self.bottom[x-1:x+3]))==1
                 and self.fit(x,self.bottom[x]-LAND_HEIGHT)
                 and self.gear_clear(x,self.bottom[x]-LAND_HEIGHT))
@@ -220,7 +221,8 @@ class Game:
             dy=1 if self.hull==1 else self.dy
             # If damaged, descent cannot be cancelled but horizontal steering
             # stays responsive; choose a suitable flat surface below.
-            ny=self.y+dy
+            # The open approach has screen limits, not invisible terrain.
+            ny=clip(self.y+dy,0,H-SHIP_HEIGHT)
             if dy>0 and self.route.flat(self.wx) and ny>=self.route.landing_y(self.wx) and self.y<=self.route.landing_y(self.wx):
                 self.land()
                 return
@@ -228,7 +230,8 @@ class Game:
         # Extend the landing legs during the final descent; retract on
         # leveling out, climbing, or taking off. Avoid drawing into terrain.
         descending=self.hull==1 or self.dy>0
-        self.gear=(descending and self.y>=self.route.landing_y(self.wx)-2
+        self.gear=(descending and self.route.bottom[self.wx]<H
+                   and self.y>=self.route.landing_y(self.wx)-2
                    and self.route.gear_clear(self.wx,self.y))
         if not self.route.fit(self.wx,self.y):
             if self.assist:
@@ -347,7 +350,14 @@ class Game:
 def read_checkpoint():
     try:
         o=json.loads(SAVE.read_text(encoding="ascii"))
-        if isinstance(o,dict) and o.get("route_revision")==ROUTE_REVISION and all(type(o[k]) is int for k in ("seed","mile","x","y")):return o
+        if not isinstance(o,dict) or not all(type(o[k]) is int for k in ("seed","mile","x","y")):return None
+        if not (0<=o["mile"]<=LENGTH-W and 7<=o["x"]<=60):return None
+        x=o["mile"]+o["x"]
+        rev=o.get("route_revision")
+        if rev!=ROUTE_REVISION and not (rev==2 and x>=ENTRANCE_END):return None
+        route=Route(o["seed"])
+        if route.flat(x) and o["y"]==route.landing_y(x):
+            return dict(o,route_revision=ROUTE_REVISION)
     except (OSError,ValueError,KeyError,TypeError):pass
     return None
 
