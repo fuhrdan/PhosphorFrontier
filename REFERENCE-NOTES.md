@@ -19,3 +19,13 @@ constrictions, whole-scout clearance checks, and two visible character-cell
 landing legs. All levels, program logic and artwork in this release are original.
 No original disk, binary, terrain data, or extracted glyph tables are included.
 The original was statically analyzed, not exhaustively emulated in this pass.
+
+## v0.7.0 review
+
+The new supplied H17 raw disk and H17D container were identified as the first
+and second original games from their embedded title strings. The supplied
+emulator screenshot confirms the monochrome character-cell contour presentation.
+The historical disk programs were not emulated or decompiled for this release.
+The new route tree, spider behavior, and touchdown-only gear are independent
+implementations in Phosphor Frontier; no original game bytes, assets, or
+level geometry are included.

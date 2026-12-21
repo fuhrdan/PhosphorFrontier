@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from terminal import Terminal, PALETTES
 from graphics import art, sprite, occupied, surface, bolt, MODES, landing_gear
-from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END
+from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END, METERS_PER_COLUMN, START_X, FORKS, UPPER_MAX, LOWER_MIN, branch_seed
 
 W, H = 80, 24
 TICK = .095 / .8  # 20% fewer game ticks per second than v0.5.0
@@ -41,6 +41,8 @@ class Enemy:
     born: int
     phase: int=0
     alive: bool=True
+    spider_state: str="hanging"
+    thread_top: int=-1
 
 @dataclass
 class Bolt:
@@ -52,9 +54,10 @@ class Bolt:
     ttl: int=90
 
 class Route:
-    def __init__(self,seed):
+    def __init__(self,seed,choices=()):
         self.seed=seed
-        self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones=build(seed)
+        self.choices=tuple(choices)
+        self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones,self.islands=build(seed,self.choices)
         rng=random.Random(seed)
         self.enemies=[]
         placements=[(54,"float"),(61,"bat"),(66,"turtle"),(79,"rest_bat"),(88,"crawler"),
@@ -67,22 +70,41 @@ class Route:
             while x<b-20:
                 placements.append((x,rng.choice(("float","gun","cutter","eel","crawler","bat","rest_bat","fish","turtle"))))
                 x+=rng.randint(36,67)
+        # The opening retains its original population. Each chosen suffix
+        # develops a distinct, deterministic population of its own.
+        for j,c in enumerate(self.choices):
+            f=FORKS[j]
+            end=FORKS[j+1]-36 if j+1<len(FORKS) else LENGTH-45
+            placements=[(x,k) for x,k in placements if not f-36<=x<end]
+            rr=random.Random(branch_seed(seed,self.choices[:j+1]) ^ 0xA483)
+            kinds=("bat","crawler","rest_bat","float","cutter","gun") if c=="U" else ("crawler","turtle","fish","eel","float","gun")
+            x=f+75
+            while x<end-12:
+                placements.append((x,rr.choice(kinds)))
+                x+=rr.randint(29,51)
+        # Keep the approach and divider clear of enemies, so the fork is a choice.
         for i,(x,k) in enumerate(sorted(placements)):
+            if any(f-40<=x<=f+(100 if j==len(self.choices) else 70) for j,f in enumerate(FORKS)):continue
             width=len(SPRITES[k][0])//2
             if k in GROUNDED or k in CEILING:
                 edge=self.bottom if k in GROUNDED else self.top
                 candidates=[j for j in range(max(width,x-12),min(LENGTH-width-2,x+13)) if 0<=edge[j]<H and len(set(edge[j-width:j+width+2]))==1]
                 if candidates:x=min(candidates,key=lambda j:abs(j-x))
                 elif k in GROUNDED:k="bat"
-                else:k="cutter"
+                # Spiders can hang beneath sloping ceilings as well.
             y=(self.bottom[x]-len(SPRITES[k]) if k in GROUNDED else self.top[x]+1 if k in CEILING
                else (self.top[x]+self.bottom[x]-len(SPRITES[k]))//2)
+            if k=="crawler":
+                y=max(self.top[max(0,x-width):min(LENGTH,x+width+2)])+1
             self.enemies.append(Enemy(x,y,k,2 if k in ("gun","eel","crawler","turtle") else 1,x,i*7))
         x=LENGTH-20
         self.enemies.append(Enemy(x,10,"sentinel",8,x,15))
 
     def clear(self,x,y):
-        return 0<=x<LENGTH and max(self.top[x],self.top[min(x+1,LENGTH-1)])<y<min(self.bottom[x],self.bottom[min(x+1,LENGTH-1)])
+        if not (0<=x<LENGTH and 0<=y<H):return False
+        xx=min(x+1,LENGTH-1)
+        if not max(self.top[x],self.top[xx])<y<min(self.bottom[x],self.bottom[xx]):return False
+        return not any(a<=y<=b for v in (x,xx) if v in self.islands for a,b in (self.islands[v],))
 
     def fit(self,x,y):
         return all(self.clear(v,r) for v in range(x-SHIP_HALF,x+SHIP_HALF+1) for r in range(y,y+SHIP_HEIGHT))
@@ -92,6 +114,7 @@ class Route:
         # if the five-cell body is clear of adjacent slopes.
         return (SHIP_HALF+1<=x<LENGTH-SHIP_HALF-1
                 and self.bottom[x]<H
+                and not any(f-36<=x<=f+64 for f in FORKS)
                 and len(set(self.bottom[x-1:x+3]))==1
                 and self.fit(x,self.bottom[x]-LAND_HEIGHT)
                 and self.gear_clear(x,self.bottom[x]-LAND_HEIGHT))
@@ -112,7 +135,8 @@ class Route:
 
 class Game:
     def __init__(self,seed=1,assist=False,checkpoint=None,graphics="unicode"):
-        self.route=Route(seed)
+        self.choices=list(checkpoint.get("choices",[])) if checkpoint else []
+        self.route=Route(seed,self.choices)
         self.graphics=graphics
         self.art=art(graphics)
         self.seed=seed
@@ -154,7 +178,7 @@ class Game:
     def craft(self):
         # One-row, five-cell literal scout; the rear cell shows damage.
         body=self.art["ship" if self.hull==2 else "damaged"]
-        return body+(landing_gear(self.graphics),) if self.gear or self.landed else body
+        return body+(landing_gear(self.graphics),) if self.landed else body
 
     def damage(self,reason,fatal=False):
         if self.finished or self.assist: return
@@ -212,12 +236,17 @@ class Game:
                 if self.repair>=15:
                     self.hull=2
                     self.repaired=True
-                    self.new_checkpoint={"route_revision":ROUTE_REVISION,"seed":self.seed,"mile":self.mile,"x":self.x,"y":self.y}
+                    self.new_checkpoint={"route_revision":ROUTE_REVISION,"seed":self.seed,"mile":self.mile,"x":self.x,"y":self.y,"choices":list(self.choices)}
             return
-        if self.mile<LENGTH-W:
+        # Stop at the exact fork gate only if the pilot has not aligned with
+        # a lane. Vertical steering remains active; no menu or teleport.
+        gate=FORKS[len(self.choices)] if len(self.choices)<len(FORKS) else None
+        if self.mile<LENGTH-W and (gate is None or self.wx<gate):
             self.mile+=1
         if self.tick%2==0:
             self.x=clip(self.x+self.dx,7,60)
+            if gate is not None and self.wx>gate:
+                self.x=gate-self.mile
             dy=1 if self.hull==1 else self.dy
             # If damaged, descent cannot be cancelled but horizontal steering
             # stays responsive; choose a suitable flat surface below.
@@ -227,12 +256,12 @@ class Game:
                 self.land()
                 return
             self.y=ny
-        # Extend the landing legs during the final descent; retract on
-        # leveling out, climbing, or taking off. Avoid drawing into terrain.
-        descending=self.hull==1 or self.dy>0
-        self.gear=(descending and self.route.bottom[self.wx]<H
-                   and self.y>=self.route.landing_y(self.wx)-2
-                   and self.route.gear_clear(self.wx,self.y))
+        self.gear=False
+        if gate is not None and self.wx>=gate:
+            if self.y<=UPPER_MAX:
+                self.select_branch("U")
+            elif self.y>=LOWER_MIN:
+                self.select_branch("D")
         if not self.route.fit(self.wx,self.y):
             if self.assist:
                 self.y=self.route.safe(self.wx,self.y)
@@ -242,6 +271,15 @@ class Game:
                 return
         self.advance_enemies()
         self.advance_bolts()
+
+    def select_branch(self,choice):
+        gate=FORKS[len(self.choices)]
+        self.choices.append(choice)
+        old=self.route
+        self.route=Route(self.seed,self.choices)
+        # Preserve all previously encountered enemies and their state.
+        self.route.enemies=[e for e in old.enemies if e.born<gate-36]+[e for e in self.route.enemies if e.born>=gate-36]
+        self.shots=[b for b in self.shots if b.x<gate or self.route.clear(b.x,b.y)]
 
     def enemy_cells(self,e):
         return {(e.x+dx,e.y+dy) for dx,dy in occupied(e.kind,self.graphics,self.tick,e.phase)}
@@ -276,7 +314,24 @@ class Game:
             high=max(self.route.top[v] for v in span)+1
             low=min(self.route.bottom[v] for v in span)-len(rows)
             if e.kind in GROUNDED:e.y=low
-            elif e.kind in CEILING:e.y=high
+            elif e.kind=="crawler":
+                if e.spider_state=="hanging":
+                    e.y=high
+                    if 0<=e.x-self.wx<=22:
+                        e.spider_state="dropping"
+                        e.thread_top=self.route.top[e.x]
+                elif e.spider_state=="dropping":
+                    # Descend along a silk line, then wait/rest before climbing.
+                    if self.tick%3==0:
+                        e.y=min(low,e.y+1)
+                    if e.y>=low:e.spider_state="waiting"
+                elif e.spider_state=="waiting":
+                    e.y=low
+                    if abs(e.x-self.wx)>26:e.spider_state="climbing"
+                elif e.spider_state=="climbing":
+                    if self.tick%3==0:e.y=max(high,e.y-1)
+                    if e.y<=high:e.spider_state="hanging";e.thread_top=-1
+                e.y=clip(e.y,high,low)
             else:e.y=clip(e.y,high,low)
             if self.enemy_cells(e)&self.ship_cells():
                 self.damage("Your craft collided with a hostile object.")
@@ -330,19 +385,35 @@ class Game:
             for upper in (True,False):
                 y,glyph=self.route.edge(x,upper,self.graphics)
                 if 0<=y<H: grid[y][sx]=glyph
+        # The divider is made of literal contour characters, never an image.
+        for x,(a,b) in self.route.islands.items():
+            sx=x-self.mile
+            if 0<=sx<W:
+                for y in range(a,b+1):
+                    if self.route.top[x]<y<self.route.bottom[x]:
+                        paint(sx,y,"#" if self.graphics=="ascii" else "▒")
         for e in self.route.enemies:
             if e.alive:
+                if e.kind=="crawler" and e.thread_top>=0:
+                    for y in range(e.thread_top+1,e.y):
+                        if self.route.clear(e.x,y):paint(e.x-self.mile,y,"|" if self.graphics=="ascii" else "│")
                 for j,r in enumerate(self.enemy_frame(e)):
                     paint(e.x-self.mile-len(r)//2,e.y+j,r)
         for b in self.shots:
             paint(b.x-self.mile,b.y,bolt(self.graphics,b.enemy,b.dx,b.dy))
         for j,r in enumerate(self.craft()):
             paint(self.x-SHIP_HALF,self.y+j,r)
-        status=f"Mile: {self.mile:4d}  Hull: {'■'*self.hull if self.graphics!='ascii' else '#'*self.hull:<2}    PHOSPHOR FRONTIER     {max(0,LENGTH-W-self.mile):4d} miles remaining"
-        if self.gear and not self.landed:status=f"Mile: {self.mile:4d}  Landing gear down - descend onto a flat ledge."
-        if self.hull==1 and not self.landed:status=f"Mile: {self.mile:4d}            D A M A G E D - LAND QUICKLY"
+        meters=max(0,(self.wx-START_X)*METERS_PER_COLUMN)
+        trail="".join(self.choices) or "-"
+        nxt=(len(self.choices)+1)*1500
+        status=f"{meters:5d}m  Hull:{'■'*self.hull if self.graphics!='ascii' else '#'*self.hull:<2}  PHOSPHOR FRONTIER   Route:{trail}"
+        if len(self.choices)<len(FORKS):
+            status+=f"  Fork:{nxt}m"
+            if 0<=nxt-meters<=225:
+                status=f"{meters:5d}m  CAVE SPLIT {nxt}m: fly UP or DOWN   Route:{trail}"
+        if self.hull==1 and not self.landed:status=f"{meters:5d}m    D A M A G E D - LAND QUICKLY    Route:{trail}"
         if self.landed:
-            status=f"Mile: {self.mile:4d}   Craft ready. Mile recorded. Press T to take off." if self.repaired else f"Mile: {self.mile:4d}   Repairing craft..."
+            status=f"{meters:5d}m  Craft ready. Route saved. Press T to take off." if self.repaired else f"{meters:5d}m  Repairing craft..."
         if self.pause:status="Paused. Press P to resume."
         if self.finished:status=self.reason+"  Press ENTER."
         return "\n".join(["".join(row) for row in grid]+[status[:80].ljust(80)])
@@ -354,10 +425,14 @@ def read_checkpoint():
         if not (0<=o["mile"]<=LENGTH-W and 7<=o["x"]<=60):return None
         x=o["mile"]+o["x"]
         rev=o.get("route_revision")
-        if rev!=ROUTE_REVISION and not (rev==2 and x>=ENTRANCE_END):return None
-        route=Route(o["seed"])
+        # Older saves can migrate only before the first altered approach.
+        if rev!=ROUTE_REVISION and not ((rev==3 and x<FORKS[0]-36) or (rev==2 and ENTRANCE_END<=x<FORKS[0]-36)):return None
+        choices=o.get("choices",[])
+        if not isinstance(choices,list) or any(c not in ("U","D") for c in choices):return None
+        if len(choices)!=sum(f<=x for f in FORKS):return None
+        route=Route(o["seed"],choices)
         if route.flat(x) and o["y"]==route.landing_y(x):
-            return dict(o,route_revision=ROUTE_REVISION)
+            return dict(o,route_revision=ROUTE_REVISION,choices=choices)
     except (OSError,ValueError,KeyError,TypeError):pass
     return None
 
@@ -384,20 +459,34 @@ def intro(seed,checkpoint,graphics="unicode"):
           14:"E fires up-right; C fires down-right. Enemy shots: *",
           16:"One hit damages your craft. Descend onto a flat ledge to repair.",
           17:"T takes off. P pauses. ESC returns to this screen.",
+          18:"Every 1500m, fly into the upper or lower tunnel.",
           20:"Press ENTER to begin the expedition.",
           23:f"Route seed: {seed}  |  N: new seed  |  Q: quit"}
     if checkpoint:
-        rows[21]=f"Press R to resume near mile {checkpoint['mile']}."
+        rows[21]=f"Press R to resume the saved route ({''.join(checkpoint.get('choices',[])) or '-'})."
     return centered(rows)
 
 def demo_keys(game):
     if game.landed:return ["t"] if game.repaired else []
+    if len(game.choices)<len(FORKS):
+        gate=FORKS[len(game.choices)]
+        if gate-game.wx<=24:
+            target=6 if len(game.choices)%2==0 else 18
+            return ["8" if game.y>target else "2" if game.y<target else "5","d"]
+    if game.choices and game.wx-FORKS[len(game.choices)-1]<32:
+        target=6 if game.choices[-1]=="U" else 18
+        return ["8" if game.y>target else "2" if game.y<target else "5","d"]
     target=game.route.safe(min(LENGTH-SHIP_HALF-2,game.wx+3),game.y)
     if target==game.y:
         v=min(LENGTH-1,game.wx+4)
         target=(game.route.top[v]+game.route.bottom[v])//2
     boss=game.route.enemies[-1]
-    if boss.x-game.wx<60:target=boss.y
+    if boss.x-game.wx<60:
+        # Move toward the sentinel in the final chamber rather than fire
+        # indefinitely into an intervening ridge from a fixed screen column.
+        target=game.route.safe(game.wx,boss.y+1)
+        if game.mile==LENGTH-W and game.x<48:
+            return ["9" if game.y>target else "3" if game.y<target else "6","d"]
     target=game.route.safe(game.wx,target)
     return ["8" if game.y>target else "2" if game.y<target else "5","d"]
 
@@ -408,14 +497,23 @@ def main():
     p.add_argument("--graphics",choices=MODES,default="unicode",help="unicode: stock geometric glyphs; cp437: DOS glyphs; ascii: 7-bit fallback")
     p.add_argument("--assist",action="store_true")
     p.add_argument("--demo",action="store_true")
-    p.add_argument("--snapshot",type=int,metavar="MILE")
+    p.add_argument("--snapshot",type=int,metavar="COLUMN",help="render a view at the given scroll column")
+    p.add_argument("--route",type=str.upper,default="",help="U/D branch history for snapshot mode")
     args=p.parse_args()
     if args.graphics!="ascii" and hasattr(sys.stdout,"reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     seed=args.seed if args.seed is not None else random.SystemRandom().randrange(1,10**9)
     if args.snapshot is not None:
         g=Game(seed,graphics=args.graphics)
-        g.mile=clip(args.snapshot,0,LENGTH-W);g.y=g.route.safe(g.wx,g.y)
+        g.mile=clip(args.snapshot,0,LENGTH-W)
+        required=sum(f<=g.wx for f in FORKS)
+        if any(c not in "UD" for c in args.route) or len(args.route)>required:
+            p.error("--route must consist of U/D choices for forks already reached")
+        g.choices=list(args.route.ljust(required,"U"))
+        g.route=Route(seed,g.choices)
+        if required and g.wx-FORKS[required-1]<34:
+            g.y=6 if g.choices[-1]=="U" else 18
+        g.y=g.route.safe(g.wx,g.y)
         print(g.render()); return
     size=shutil.get_terminal_size((80,25))
     if size.columns<80 or size.lines<25:

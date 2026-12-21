@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.6.1 — Native Terminal Edition
+# PHOSPHOR FRONTIER v0.7.0 — Native Terminal Edition
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -40,8 +40,8 @@ Only sentries and the final sentinel shoot; all hostile shots use *.
 P pauses; Q/Esc goes back to the title.
 
 The craft has two hits. First hit damages it and forces descent; steer toward
-a short flat ledge. The two landing legs automatically extend during the final
-descent and retract on takeoff. Both feet must fit on level terrain and the
+a short flat ledge. The two landing legs appear only when touchdown has successfully occurred;
+they never extend while descending and retract on takeoff. Both feet must fit on level terrain and the
 five-cell scout body must clear neighboring slopes. Second hit or terrain
 collision ends the run. The world stops scrolling while landed; after about
 two seconds the ship repairs itself and records a checkpoint in FRONTIER.DAT.
@@ -49,19 +49,49 @@ Press T to take off. Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
 is optional and prevents damage. The demo never writes checkpoints.
 
-**Save compatibility:** v0.6.1 changes the first 70 columns of the route.
-Checkpoints from v0.6.0 beyond the entrance remain compatible if the saved
-landing site is still valid. Earlier checkpoints and old entrance saves are
-ignored rather than resumed at an unsafe location.
+**Save compatibility:** v0.7.0 records the U/D branch history with each
+serviced landing. Older v0.6.1 checkpoints can resume before the first altered junction approach
+if the landing site remains valid. v0.6.0 checkpoints must additionally be past
+the altered entrance. Start a new expedition (ENTER) if Resume is unavailable.
+
+## What's new in v0.7.0 — The Forked Deep
+
+- Fly into a physical upper or lower cave tunnel at each 1,500-meter junction.
+  The five gates are at 1,500, 3,000, 4,500, 6,000, and 7,500m. Distance
+  is measured from the starting scout at five meters per world column.
+- If the scout reaches a junction in the center, scrolling pauses at the
+  exact gate while vertical controls remain live. Fly up or down to commit.
+  There is no menu and no teleport. After commitment, the unchosen tunnel
+  closes while the selected passage continues. The complete route history
+  influences terrain and enemy placements. Upper branches favor air creatures;
+  lower branches favor aquatic creatures. These are tendencies, not mandatory
+  enemy or water boundaries.
+- The HUD shows distance in meters, the branch history (U/D), and the next fork.
+  Five junctions create 32 possible route histories for each starting seed.
+- Ceiling spiders hang motionless, descend on a visible silk line when the
+  scout approaches, wait near the floor, and climb back after it passes.
+  The silk is visual; the spider itself is the contact hazard.
+- Landing gear appears on successful touchdown only. Two-hit hull, repair,
+  launch controls, graphics modes and flight speed are retained.
+
+Try these actual terminal snapshots (no graphical mock-ups):
+```
+PLAY.cmd --seed 42 --snapshot 285
+PLAY.cmd --seed 42 --snapshot 306 --route U
+PLAY.cmd --seed 42 --snapshot 306 --route D
+```
+Snapshots take scroll-column positions rather than meters. The route option
+selects branch history for snapshots only; live flight always chooses by steering.
+The included PREVIEW-FORK*.txt files contain the real terminal frame buffers.
 
 ## Expedition
 
 An 80×25 terminal grid with connected contour terrain, original fixed passages
 alternating with seeded random sections. Short, steep floor contours give way
 to occasional landing shelves, and descending ceilings form tight cave passages.
-For seed 42, about 18% of route positions are suitable landing centers (about
-81% in v0.5.1). The narrowest passages preserve six usable rows across the
-scout's width. The expedition includes variations of flying/swimming enemies,
+Landable ledges remain deliberately sparse; their frequency varies with the
+seed and the chosen path. Most tight passages retain several usable rows across
+the scout's width. The expedition includes variations of flying/swimming enemies,
 resting bats that wake, ceiling crawlers, ground sentries, and a final sentinel.
 All sprites and levels are original. No original YWING game assets or data are
 distributed. The one-row scout and literal character sprites replace the
@@ -99,6 +129,8 @@ game buffer using a conventional monospace font; Pillow isn't needed to play.
 Automated tests cover all three graphics modes, one-row ship geometry, the
 approved bat frames, four-key firing, visible enemy shots, waking behavior, fixed and generated terrain, damage,
 landing, visible gear, repair and checkpoint, exact-size buffers, 100-seed
-terrain reachability, and assisted missions.
-Native terminal input and rendering are tested using a Linux pseudo-terminal.
-Windows itself has not been tested in this environment.
+terrain reachability, every one of the 32 possible branch histories on three seeds, dropping spiders,
+branch checkpoint restoration, and assisted missions.
+This release passed automated simulation, terminal snapshots and an interactive
+Linux pseudo-terminal smoke test.
+Windows interactive play has not yet been tested in this environment.

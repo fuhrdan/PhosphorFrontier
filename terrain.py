@@ -14,7 +14,13 @@ FIXED=[
     (1540,LENGTH,((32,66),(86,118))),
 ]
 MIN_GAP=7
-ROUTE_REVISION=3
+ROUTE_REVISION=4
+METERS_PER_COLUMN=5
+START_X=15
+FORK_INTERVAL=1500
+FORKS=tuple(range(START_X+FORK_INTERVAL//METERS_PER_COLUMN,LENGTH-100,FORK_INTERVAL//METERS_PER_COLUMN))
+UPPER_MAX=8
+LOWER_MIN=15
 ENTRANCE_END=70
 OPEN_ROOF=-1
 OPEN_FLOOR=24
@@ -109,7 +115,7 @@ def _open_entrance(roof,floor,pads):
     pads[:]=[(37,46)]+[(a,b) for a,b in pads if a>=48]
 
 
-def build(seed):
+def _base_build(seed):
     roof=[0]*LENGTH;floor=[0]*LENGTH;fixed=[False]*LENGTH
     pads=[];zones=[]
     sections=[]
@@ -129,3 +135,80 @@ def build(seed):
         zones.extend((a+u,a+v) for u,v in z)
     _open_entrance(roof,floor,pads)
     return roof,floor,fixed,pads,zones
+
+def _blend(a,b,i,n):
+    return round(a+(b-a)*i/n)
+
+def branch_seed(seed,choices):
+    # Stable across Python processes; the entire route history matters.
+    for c in choices:
+        seed=(seed*1664525+1013904223+(1 if c=="U" else 2)*0x9E3779B9)&0xffffffff
+    return seed
+
+def build(seed,choices=()):
+    """An original route tree. Only the selected suffix is generated.
+
+    Forks open into two navigable lanes around a central rock island. On
+    commitment, the unused lane closes and the chosen one blends into a
+    history-seeded passage. Earlier terrain is unchanged.
+    """
+    roof,floor,fixed,pads,zones=_base_build(seed)
+    islands={}
+    for i,f in enumerate(FORKS):
+        # Widen the approach, preserving continuity with the old passage.
+        a=f-36
+        for x in range(a,f-12):
+            roof[x]=_blend(roof[a],0,x-a,24)
+            floor[x]=_blend(floor[a],23,x-a,24)
+        chosen=choices[i] if i<len(choices) else None
+        for x in range(f-12,f+19):
+            roof[x],floor[x]=0,23
+        # The angular divider separates two tunnels; it is not an enemy.
+        # Before commitment its routes extend beyond the visible right edge.
+        # Small irregularities in the rock keep it from looking like a platform.
+        end_island=f+31 if chosen else f+96
+        rock=Random(branch_seed(seed,choices[:i]) ^ f ^ 0x3A7F)
+        high,low=11,12
+        for x in range(f+4,end_island):
+            if x>f+4:
+                high=clip(high+rock.choice((-1,0,1)),9,11)
+                low=clip(low+rock.choice((-1,0,1)),12,14)
+            if chosen and x>=f+26:high,low=10,13
+            islands[x]=(high,low)
+        pads=[(a,b) for a,b in pads if b<f-36 or a>f+64]
+        fixed[f-36:f+65]=[False]*101
+        if chosen is None:
+            # A neutral two-lane preview; before the gate no choice is made.
+            r0,f0=roof[f+120],floor[f+120]
+            for x in range(f+19,f+96):
+                roof[x],floor[x]=0,23
+            for x in range(f+96,f+121):
+                roof[x]=_blend(0,r0,x-f-96,24)
+                floor[x]=_blend(23,f0,x-f-96,24)
+            fixed[f+65:f+121]=[False]*56
+            break
+        end=FORKS[i+1]-36 if i+1<len(FORKS) else LENGTH
+        local=Random(branch_seed(seed,choices[:i+1]))
+        n=end-(f+32)
+        z=tuple((x,min(n-12,x+local.randint(18,34))) for x in range(76,n-38,75))
+        t,b,p=_section(n,local,z,last=end==LENGTH)
+        roof[f+32:end]=t[:-1];floor[f+32:end]=b[:-1]
+        fixed[f+32:end]=[False]*n
+        pads=[(a,b) for a,b in pads if b<f+32 or a>=end]
+        pads.extend((f+32+a,f+32+b) for a,b in p if a>=32)
+        zones=[(a,b) for a,b in zones if b<f-36 or a>=end]
+        zones.extend((f+32+a,f+32+b) for a,b in z)
+        # Preserve the full fork geometry and close only the unchosen lane.
+        for x in range(f+19,f+32):
+            k=x-f-18
+            roof[x]=k if chosen=="D" else 0
+            floor[x]=23-k if chosen=="U" else 23
+        rt,ft=(0,10) if chosen=="U" else (13,23)
+        target_roof,target_floor=roof[f+64],floor[f+64]
+        for x in range(f+32,f+65):
+            roof[x]=_blend(rt,target_roof,x-f-32,32)
+            floor[x]=_blend(ft,target_floor,x-f-32,32)
+        # The next chamber begins exactly at the generated seam.
+        if i+1<len(FORKS):
+            roof[end],floor[end]=t[-1],b[-1]
+    return roof,floor,fixed,pads,zones,islands

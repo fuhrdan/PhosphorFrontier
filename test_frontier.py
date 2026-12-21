@@ -169,17 +169,20 @@ class ClassicTests(unittest.TestCase):
             g.x=next(x for x in range(8,55) if all(g.route.flat(x+i) for i in range(5)))
             g.y=g.route.landing_y(g.wx)-2
             g.step(["2"])
-            self.assertTrue(g.gear)
+            self.assertFalse(g.gear)
             self.assertFalse(g.landed)
-            self.assertEqual(g.craft()[1]," L L " if mode=="ascii" else " ╧ ╧ ")
-            self.assertTrue((g.wx-1,g.y+1) in g.ship_cells())
-            self.assertTrue((g.wx+1,g.y+1) in g.ship_cells())
+            self.assertEqual(len(g.craft()),1)
+            self.assertFalse((g.wx-1,g.y+1) in g.ship_cells())
+            self.assertFalse((g.wx+1,g.y+1) in g.ship_cells())
             for i in range(6):
                 g.step(["2"])
                 if g.landed:break
             self.assertTrue(g.landed)
             self.assertEqual(g.y+1,g.route.bottom[g.wx]-1)
             self.assertTrue(g.gear)
+            self.assertEqual(g.craft()[1]," L L " if mode=="ascii" else " ╧ ╧ ")
+            self.assertTrue((g.wx-1,g.y+1) in g.ship_cells())
+            self.assertTrue((g.wx+1,g.y+1) in g.ship_cells())
             for _ in range(16):g.step()
             self.assertEqual(g.new_checkpoint["route_revision"],ROUTE_REVISION)
             self.assertTrue(g.repaired)
@@ -240,5 +243,90 @@ class ClassicTests(unittest.TestCase):
                 g.step(demo_keys(g))
                 if g.finished:break
             self.assertTrue(g.win)
+
+    def test_forks_exact_distance_and_gate(self):
+        from terrain import FORKS,START_X,METERS_PER_COLUMN
+        self.assertEqual([(f-START_X)*METERS_PER_COLUMN for f in FORKS],[1500,3000,4500,6000,7500])
+        for y,c in ((6,"U"),(18,"D")):
+            g=Game(42)
+            g.route.enemies=[]
+            g.mile=FORKS[0]-g.x-1
+            g.y=11
+            g.step()
+            self.assertEqual(g.wx,FORKS[0])
+            self.assertEqual(g.choices,[])
+            for _ in range(4):g.step()
+            self.assertEqual(g.wx,FORKS[0])
+            g.y=y
+            g.step()
+            self.assertEqual(g.choices,[c])
+            self.assertTrue(g.route.fit(g.wx,g.y))
+            self.assertEqual(g.route.choices,(c,))
+
+    def test_branch_history_and_clearance(self):
+        f=FORKS[0]
+        a,b=Route(42,("U",)),Route(42,("D",))
+        self.assertEqual(a.top[:f],b.top[:f])
+        self.assertEqual(a.bottom[:f],b.bottom[:f])
+        self.assertNotEqual(a.top[f+65:f+240],b.top[f+65:f+240])
+        self.assertNotEqual(a.bottom[f+65:f+240],b.bottom[f+65:f+240])
+        self.assertEqual(a.top,Route(42,("U",)).top)
+        self.assertFalse(a.fit(f+12,11))
+        self.assertTrue(a.fit(f+12,6))
+        self.assertTrue(a.fit(f+12,18))
+        self.assertTrue(a.fit(f+33,6))
+        self.assertFalse(a.fit(f+33,18))
+        self.assertFalse(b.fit(f+33,6))
+        self.assertTrue(b.fit(f+33,18))
+        c,d=Route(42,("U","U")),Route(42,("D","U"))
+        self.assertNotEqual(c.top[FORKS[1]+65:FORKS[1]+240],d.top[FORKS[1]+65:FORKS[1]+240])
+
+    def test_both_paths_reachable(self):
+        import itertools
+        # Verify all 32 histories on three seeds with normal vertical speed.
+        for seed in (1,42,90):
+            for choices in itertools.product("UD",repeat=len(FORKS)):
+                r=Route(seed,choices)
+                possible={11}
+                for x in range(16,LENGTH-SHIP_HALF-1):
+                    if (x-15)%2==0:
+                        possible={y+dy for y in possible for dy in (-1,0,1)}
+                    possible={y for y in possible if r.fit(x,y)}
+                    if x in FORKS:
+                        c=choices[FORKS.index(x)]
+                        possible={y for y in possible if y<=UPPER_MAX} if c=="U" else {y for y in possible if y>=LOWER_MIN}
+                    self.assertTrue(possible,(seed,choices,x))
+
+    def test_spider_drops_and_thread(self):
+        g=Game(42,graphics="ascii")
+        g.mile=75
+        x=g.wx+20
+        e=Enemy(x,0,"crawler",2,x)
+        g.route.enemies=[e]
+        g.advance_enemies()
+        self.assertEqual(e.spider_state,"dropping")
+        start=e.y
+        for t in range(1,16):
+            g.tick=t
+            g.advance_enemies()
+        self.assertGreater(e.y,start)
+        self.assertGreaterEqual(e.thread_top,0)
+        self.assertIn("|",g.render())
+        self.assertFalse(g.shots)
+
+    def test_branch_checkpoint(self):
+        with tempfile.TemporaryDirectory() as d:
+            with patch("frontier.SAVE",Path(d)/"FRONTIER.DAT"):
+                r=Route(42,("D",))
+                x=next(x for x in range(FORKS[0]+65,FORKS[1]-40) if r.flat(x))
+                cp=dict(route_revision=ROUTE_REVISION,seed=42,mile=x-15,x=15,y=r.landing_y(x),choices=["D"])
+                write_checkpoint(cp)
+                actual=read_checkpoint()
+                self.assertEqual(actual["choices"],["D"])
+                g=Game(42,checkpoint=actual)
+                self.assertTrue(g.landed)
+                self.assertEqual(g.route.top,r.top)
+                write_checkpoint(dict(cp,choices=[]))
+                self.assertIsNone(read_checkpoint())
 
 if __name__=="__main__":unittest.main(verbosity=2)
