@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.7.0 — Native Terminal Edition
+# PHOSPHOR FRONTIER v0.7.1 — Native Terminal Edition
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -47,12 +47,57 @@ collision ends the run. The world stops scrolling while landed; after about
 two seconds the ship repairs itself and records a checkpoint in FRONTIER.DAT.
 Press T to take off. Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
-is optional and prevents damage. The demo never writes checkpoints.
+is optional and prevents damage. Demo and practice-fork modes never write checkpoints.
 
-**Save compatibility:** v0.7.0 records the U/D branch history with each
-serviced landing. Older v0.6.1 checkpoints can resume before the first altered junction approach
-if the landing site remains valid. v0.6.0 checkpoints must additionally be past
-the altered entrance. Start a new expedition (ENTER) if Resume is unavailable.
+**Save compatibility:** v0.7.1 preserves the U/D route history. A v0.7.0
+checkpoint migrates only if its saved landing position is still safe and flat
+in the new terrain. The game does not silently relocate the ship or change a
+route choice. If Resume is unavailable, start a new expedition. Older v0.6.1
+checkpoints remain eligible before the first changed junction approach;
+v0.6.0 checkpoints must additionally be past the altered entrance.
+
+## What's new in v0.7.1 — Roosts and Flooded Caverns
+
+- More natural craggy fork contours, a readable outlined rock divider, and
+  identical geometry near the pilot before and after committing to a branch.
+  The far end of the selected corridor is generated on commitment.
+- The upper branch introduces bat roosts and predictable spider encounters.
+  Bats scatter from nearby player gunfire instead of always chasing the scout.
+- The lower branch contains a visible flooded basin with fish, eels and
+  turtles that patrol beneath the waterline and reverse at the pool's edges.
+  Water is passable: flight, firing and repair rules are unchanged.
+- Spiders hang still, give a short animated warning, descend on silk, wait
+  near the floor, and climb back once the scout passes. Silk remains visual.
+- A guaranteed short recovery shelf follows every chosen junction, with
+  immediate approaches kept largely clear of enemies. Landing gear still
+  appears only at touchdown.
+- The HUD includes the chosen environment (ROOSTS or FLOODED), fork distance,
+  and the route history. Steer into a lane, then press 5 to level out.
+
+### Practice a fork immediately
+
+```cmd
+PLAY.cmd --seed 42 --practice-fork 1 --palette green
+PLAY.cmd --seed 42 --practice-fork 3 --route UD
+```
+
+Practice launches directly 100m before junction 1-5, using the chosen earlier
+U/D history (missing earlier choices default to U). It has the same controls and
+hazards as the normal expedition; ESC exits. Add --assist if desired. Practice
+never reads or overwrites your saved expedition.
+
+### Review real terminal buffers
+
+```cmd
+PLAY.cmd --seed 42 --snapshot 285
+PLAY.cmd --seed 42 --snapshot 338 --route U
+PLAY.cmd --seed 42 --snapshot 338 --route D
+PLAY.cmd --seed 42 --snapshot 428 --route U
+PLAY.cmd --seed 42 --snapshot 448 --route D
+```
+
+PREVIEW-FORK*.txt, PREVIEW-ROOSTS.txt and PREVIEW-FLOODED.txt contain the actual
+character-cell buffers from this build. No simulated artwork is used.
 
 ## What's new in v0.7.0 — The Forked Deep
 
@@ -109,7 +154,7 @@ custom-font experiment from v0.4.
 
 - Craggy floor and ceiling terrain, with shorter runs and less flat ground.
 - Deliberate constrictions in fixed sections and seeded random overhangs.
-- Two visible landing legs, automatic deployment/retraction, and shorter legal ledges.
+- Two visible landing legs and shorter legal ledges (deployment was refined to touchdown-only in v0.7.0).
 - Terrain-only reachability checks across 100 route seeds.
 - The previous flight speed, four firing directions and two-hit hull remain unchanged.
 
@@ -130,7 +175,9 @@ Automated tests cover all three graphics modes, one-row ship geometry, the
 approved bat frames, four-key firing, visible enemy shots, waking behavior, fixed and generated terrain, damage,
 landing, visible gear, repair and checkpoint, exact-size buffers, 100-seed
 terrain reachability, every one of the 32 possible branch histories on three seeds, dropping spiders,
-branch checkpoint restoration, and assisted missions.
+branch checkpoint restoration, assisted missions, complete spider lifecycle,
+bat scatter, water-bound patrols, 60 additional seeded route profiles with
+recovery shelves, old save migration and practice mode.
 This release passed automated simulation, terminal snapshots and an interactive
 Linux pseudo-terminal smoke test.
 Windows interactive play has not yet been tested in this environment.

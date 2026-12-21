@@ -14,13 +14,16 @@ FIXED=[
     (1540,LENGTH,((32,66),(86,118))),
 ]
 MIN_GAP=7
-ROUTE_REVISION=4
+ROUTE_REVISION=5
 METERS_PER_COLUMN=5
 START_X=15
 FORK_INTERVAL=1500
 FORKS=tuple(range(START_X+FORK_INTERVAL//METERS_PER_COLUMN,LENGTH-100,FORK_INTERVAL//METERS_PER_COLUMN))
 UPPER_MAX=8
 LOWER_MIN=15
+FORK_SHARED=46
+FORK_MERGE=60
+FORK_TRANSITION=92
 ENTRANCE_END=70
 OPEN_ROOF=-1
 OPEN_FLOOR=24
@@ -145,70 +148,122 @@ def branch_seed(seed,choices):
         seed=(seed*1664525+1013904223+(1 if c=="U" else 2)*0x9E3779B9)&0xffffffff
     return seed
 
-def build(seed,choices=()):
-    """An original route tree. Only the selected suffix is generated.
+def _rough_chamber(seed,length):
+    """Long uneven contours, with ample clearance for both flight lanes."""
+    rng=Random(seed)
+    roof=[0];floor=[23]
+    for i in range(1,length):
+        if i%3==0:
+            roof.append(clip(roof[-1]+rng.choice((-1,0,1)),0,2))
+            floor.append(clip(floor[-1]+rng.choice((-1,0,1)),21,23))
+        else:
+            roof.append(roof[-1]);floor.append(floor[-1])
+    return roof,floor
 
-    Forks open into two navigable lanes around a central rock island. On
-    commitment, the unused lane closes and the chosen one blends into a
-    history-seeded passage. Earlier terrain is unchanged.
+def _basin(roof,floor,start,end,water):
+    """A shallow flooded chamber, with a level surface and a craggy bed.
+
+    The water is not a solid obstacle and does not alter ship controls.
     """
+    a,b=start-12,end+12
+    roof_a,roof_b=roof[a],roof[b]
+    floor_a,floor_b=floor[a],floor[b]
+    depth=16
+    for x in range(a,b+1):
+        if x<start:
+            r=_blend(roof_a,5,x-a,12)
+            v=_blend(floor_a,22,x-a,12)
+        elif x>=end:
+            r=_blend(5,roof_b,x-end,12)
+            v=_blend(22,floor_b,x-end,12)
+        else:
+            r=5+min(2,(x-start)//4%4,3-(x-start)//4%4,end-x)
+            v=22+int((x-start)//5%3==1)
+            water[x]=depth
+        roof[x],floor[x]=r,v
+
+def _recovery_shelf(roof,floor,f,pads):
+    # Guaranteed short recovery opportunity immediately after a branch.
+    a,b=f+93,f+123
+    old_a,old_b=floor[a],floor[b]
+    roof_a,roof_b=roof[a],roof[b]
+    level=21
+    for x in range(a,b+1):
+        if x<a+10:
+            floor[x]=_blend(old_a,level,x-a,10)
+            roof[x]=_blend(roof_a,5,x-a,10)
+        elif x<=a+20:
+            floor[x]=level;roof[x]=5
+        else:
+            floor[x]=_blend(level,old_b,x-a-20,10)
+            roof[x]=_blend(5,roof_b,x-a-20,10)
+    pads.append((a+10,a+20))
+
+def build(seed,choices=()):
+    """Original branching rock contours and seeded upper/lower habitats."""
     roof,floor,fixed,pads,zones=_base_build(seed)
-    islands={}
+    islands={};water={}
     for i,f in enumerate(FORKS):
-        # Widen the approach, preserving continuity with the old passage.
+        history=choices[:i]
         a=f-36
-        for x in range(a,f-12):
-            roof[x]=_blend(roof[a],0,x-a,24)
-            floor[x]=_blend(floor[a],23,x-a,24)
         chosen=choices[i] if i<len(choices) else None
-        for x in range(f-12,f+19):
-            roof[x],floor[x]=0,23
-        # The angular divider separates two tunnels; it is not an enemy.
-        # Before commitment its routes extend beyond the visible right edge.
-        # Small irregularities in the rock keep it from looking like a platform.
-        end_island=f+31 if chosen else f+96
-        rock=Random(branch_seed(seed,choices[:i]) ^ f ^ 0x3A7F)
+        chamber_top,chamber_bottom=_rough_chamber(branch_seed(seed,history)^f^0x39CC,108)
+        # Identical near-junction geometry before and after commitment.
+        for x in range(a,f-12):
+            roof[x]=_blend(roof[a],chamber_top[0],x-a,24)
+            floor[x]=_blend(floor[a],chamber_bottom[0],x-a,24)
+        end_island=f+FORK_MERGE if chosen else f+96
+        for x in range(f-12,end_island):
+            roof[x],floor[x]=chamber_top[x-f+12],chamber_bottom[x-f+12]
+        rock=Random(branch_seed(seed,history)^f^0x3A7F)
         high,low=11,12
         for x in range(f+4,end_island):
-            if x>f+4:
+            if x==f+5:
+                high,low=10,13
+            elif x>f+5 and (x-f-5)%3==0:
                 high=clip(high+rock.choice((-1,0,1)),9,11)
                 low=clip(low+rock.choice((-1,0,1)),12,14)
-            if chosen and x>=f+26:high,low=10,13
+            if chosen and x>=f+FORK_SHARED+5:high,low=10,13
             islands[x]=(high,low)
-        pads=[(a,b) for a,b in pads if b<f-36 or a>f+64]
-        fixed[f-36:f+65]=[False]*101
+        pads=[(a,b) for a,b in pads if b<f-36 or a>f+FORK_TRANSITION]
+        fixed[f-36:f+FORK_TRANSITION+1]=[False]*(36+FORK_TRANSITION+1)
         if chosen is None:
-            # A neutral two-lane preview; before the gate no choice is made.
             r0,f0=roof[f+120],floor[f+120]
-            for x in range(f+19,f+96):
-                roof[x],floor[x]=0,23
             for x in range(f+96,f+121):
-                roof[x]=_blend(0,r0,x-f-96,24)
-                floor[x]=_blend(23,f0,x-f-96,24)
-            fixed[f+65:f+121]=[False]*56
+                roof[x]=_blend(roof[f+95],r0,x-f-95,25)
+                floor[x]=_blend(floor[f+95],f0,x-f-95,25)
+            fixed[f+FORK_TRANSITION+1:f+121]=[False]*(120-FORK_TRANSITION)
             break
         end=FORKS[i+1]-36 if i+1<len(FORKS) else LENGTH
         local=Random(branch_seed(seed,choices[:i+1]))
         n=end-(f+32)
         z=tuple((x,min(n-12,x+local.randint(18,34))) for x in range(76,n-38,75))
         t,b,p=_section(n,local,z,last=end==LENGTH)
-        roof[f+32:end]=t[:-1];floor[f+32:end]=b[:-1]
-        fixed[f+32:end]=[False]*n
-        pads=[(a,b) for a,b in pads if b<f+32 or a>=end]
-        pads.extend((f+32+a,f+32+b) for a,b in p if a>=32)
+        roof[f+FORK_MERGE:end]=t[FORK_MERGE-32:-1]
+        floor[f+FORK_MERGE:end]=b[FORK_MERGE-32:-1]
+        fixed[f+FORK_MERGE:end]=[False]*(end-f-FORK_MERGE)
+        pads=[(a,b) for a,b in pads if b<f+FORK_MERGE or a>=end]
+        pads.extend((f+32+a,f+32+b) for a,b in p if a>=FORK_TRANSITION-32)
         zones=[(a,b) for a,b in zones if b<f-36 or a>=end]
         zones.extend((f+32+a,f+32+b) for a,b in z)
-        # Preserve the full fork geometry and close only the unchosen lane.
-        for x in range(f+19,f+32):
-            k=x-f-18
-            roof[x]=k if chosen=="D" else 0
-            floor[x]=23-k if chosen=="U" else 23
+        # Past the shared fork, the rejected lane pinches shut gradually.
+        ra,fa=roof[f+FORK_SHARED-1],floor[f+FORK_SHARED-1]
         rt,ft=(0,10) if chosen=="U" else (13,23)
-        target_roof,target_floor=roof[f+64],floor[f+64]
-        for x in range(f+32,f+65):
-            roof[x]=_blend(rt,target_roof,x-f-32,32)
-            floor[x]=_blend(ft,target_floor,x-f-32,32)
-        # The next chamber begins exactly at the generated seam.
+        for x in range(f+FORK_SHARED,f+FORK_MERGE):
+            k=x-f-FORK_SHARED+1
+            roof[x]=_blend(ra,rt,k,FORK_MERGE-FORK_SHARED+1)
+            floor[x]=_blend(fa,ft,k,FORK_MERGE-FORK_SHARED+1)
+        tr,tf=roof[f+FORK_TRANSITION],floor[f+FORK_TRANSITION]
+        for x in range(f+FORK_MERGE,f+FORK_TRANSITION+1):
+            roof[x]=_blend(rt,tr,x-f-FORK_MERGE,FORK_TRANSITION-FORK_MERGE)
+            floor[x]=_blend(ft,tf,x-f-FORK_MERGE,FORK_TRANSITION-FORK_MERGE)
+        _recovery_shelf(roof,floor,f,pads)
+        # Lower routes carry a genuine habitat for aquatic patrols.
+        if chosen=="D":
+            start=f+135
+            stop=min(f+181,end-52)
+            if stop-start>=20:
+                _basin(roof,floor,start,stop,water)
         if i+1<len(FORKS):
             roof[end],floor[end]=t[-1],b[-1]
-    return roof,floor,fixed,pads,zones,islands
+    return roof,floor,fixed,pads,zones,islands,water

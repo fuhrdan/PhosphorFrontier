@@ -274,10 +274,14 @@ class ClassicTests(unittest.TestCase):
         self.assertFalse(a.fit(f+12,11))
         self.assertTrue(a.fit(f+12,6))
         self.assertTrue(a.fit(f+12,18))
-        self.assertTrue(a.fit(f+33,6))
-        self.assertFalse(a.fit(f+33,18))
-        self.assertFalse(b.fit(f+33,6))
-        self.assertTrue(b.fit(f+33,18))
+        self.assertTrue(a.fit(f+FORK_MERGE+1,6))
+        self.assertFalse(a.fit(f+FORK_MERGE+1,18))
+        self.assertFalse(b.fit(f+FORK_MERGE+1,6))
+        self.assertTrue(b.fit(f+FORK_MERGE+1,18))
+        pending=Route(42)
+        self.assertEqual(a.top[:f+FORK_SHARED],pending.top[:f+FORK_SHARED])
+        self.assertEqual(b.bottom[:f+FORK_SHARED],pending.bottom[:f+FORK_SHARED])
+        self.assertTrue(all(a.islands[k]==pending.islands[k]==b.islands[k] for k in range(f+4,f+FORK_SHARED)))
         c,d=Route(42,("U","U")),Route(42,("D","U"))
         self.assertNotEqual(c.top[FORKS[1]+65:FORKS[1]+240],d.top[FORKS[1]+65:FORKS[1]+240])
 
@@ -304,12 +308,13 @@ class ClassicTests(unittest.TestCase):
         e=Enemy(x,0,"crawler",2,x)
         g.route.enemies=[e]
         g.advance_enemies()
-        self.assertEqual(e.spider_state,"dropping")
+        self.assertEqual(e.spider_state,"warning")
         start=e.y
         for t in range(1,16):
             g.tick=t
             g.advance_enemies()
         self.assertGreater(e.y,start)
+        self.assertIn(e.spider_state,("dropping","waiting"))
         self.assertGreaterEqual(e.thread_top,0)
         self.assertIn("|",g.render())
         self.assertFalse(g.shots)
@@ -327,6 +332,108 @@ class ClassicTests(unittest.TestCase):
                 self.assertTrue(g.landed)
                 self.assertEqual(g.route.top,r.top)
                 write_checkpoint(dict(cp,choices=[]))
+                self.assertIsNone(read_checkpoint())
+
+    def test_spider_lifecycle(self):
+        g=Game(42)
+        g.mile=75
+        x=g.wx+20
+        e=Enemy(x,0,"crawler",2,x)
+        g.route.enemies=[e]
+        g.advance_enemies()
+        start=e.y
+        self.assertEqual(e.spider_state,"warning")
+        for _ in range(3):
+            g.tick+=1;g.advance_enemies()
+        self.assertEqual(e.y,start)
+        for _ in range(60):
+            g.tick+=1;g.advance_enemies()
+        self.assertEqual(e.spider_state,"waiting")
+        g.mile=x
+        for _ in range(60):
+            g.tick+=1;g.advance_enemies()
+        self.assertEqual(e.spider_state,"hanging")
+        self.assertEqual(e.thread_top,-1)
+        self.assertEqual(e.y,start)
+
+    def test_bats_scatter(self):
+        g=Game()
+        e=Enemy(g.wx+20,11,"bat",1,g.wx+20)
+        g.route.enemies=[e]
+        g.shots=[Bolt(e.x-5,e.y,1,0)]
+        x,y=e.x,e.y
+        g.tick=3;g.advance_enemies()
+        self.assertGreater(e.x,x)
+        self.assertLess(e.y,y)
+        self.assertGreater(e.flee_ticks,0)
+        self.assertFalse(any(b.enemy for b in g.shots))
+
+    def test_branch_biomes_and_water(self):
+        f=FORKS[0]
+        upper,lower=Route(42,"U"),Route(42,"D")
+        self.assertFalse(upper.water)
+        self.assertGreater(len(lower.water),20)
+        self.assertEqual(upper.biome(f+150),"ROOSTS")
+        self.assertEqual(lower.biome(f+150),"FLOODED")
+        self.assertTrue(any(e.kind=="crawler" and f+122<=e.born<FORKS[1]-36 for e in upper.enemies))
+        self.assertTrue(any(e.kind=="rest_bat" and f+122<=e.born<FORKS[1]-36 for e in upper.enemies))
+        fish=[e for e in lower.enemies if e.habitat]
+        self.assertEqual({e.kind for e in fish},{"fish","eel","turtle"})
+        for e in fish:
+            lo,hi,y=e.habitat
+            self.assertTrue(lo<=e.x<=hi and e.y>y)
+        for mode in MODES:
+            g=Game(42,True,graphics=mode)
+            g.choices=["D"];g.route=Route(42,g.choices);g.mile=f+128
+            g.y=g.route.safe(g.wx,11)
+            for tick in range(1,100):
+                g.tick=tick;g.advance_enemies()
+            for e in g.route.enemies:
+                if e.habitat:
+                    lo,hi,y=e.habitat
+                    self.assertTrue(lo<=e.x<=hi and e.y>y)
+                    self.assertTrue(all(g.route.clear(x,y) for x,y in g.enemy_cells(e)))
+            frame=g.render()
+            self.assertIn("~",frame)
+            self.assertEqual(len(frame.splitlines()),25)
+            self.assertTrue(all(len(line)==80 for line in frame.splitlines()))
+            if mode=="ascii":self.assertTrue(frame.isascii())
+            if mode=="cp437":frame.encode("cp437")
+
+    def test_branch_recovery_and_contours(self):
+        for seed in range(15):
+            for history in ("UUUUU","DDDDD","UDUDU","DUDUD"):
+                r=Route(seed,history)
+                self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.top,r.top[1:])),(seed,history,"roof"))
+                self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.bottom,r.bottom[1:])),(seed,history,"floor"))
+                self.assertTrue(all(b-a>=7 for a,b in zip(r.top,r.bottom)),(seed,history,"gap"))
+                for f in FORKS:
+                    self.assertTrue(any(r.flat(x) for x in range(f+103,f+114)),(seed,history,f))
+
+    def test_practice_mode(self):
+        g=practice_game(42,3,"UD","ascii")
+        self.assertTrue(g.practice)
+        self.assertEqual(g.choices,["U","D"])
+        self.assertEqual(g.wx,FORKS[2]-20)
+        self.assertIn("PRACTICE",g.render())
+        for _ in range(60):
+            target=6
+            g.step(["8" if g.y>target else "5"])
+            if len(g.choices)==3:break
+        self.assertEqual(g.choices,["U","D","U"])
+        self.assertFalse(g.finished)
+
+    def test_previous_branch_checkpoint(self):
+        with tempfile.TemporaryDirectory() as d:
+            with patch("frontier.SAVE",Path(d)/"FRONTIER.DAT"):
+                r=Route(42,"D")
+                x=next(x for x in range(FORKS[0]+103,FORKS[0]+114) if r.flat(x))
+                cp=dict(route_revision=4,seed=42,mile=x-15,x=15,y=r.landing_y(x),choices=["D"])
+                write_checkpoint(cp)
+                migrated=read_checkpoint()
+                self.assertEqual(migrated["route_revision"],ROUTE_REVISION)
+                self.assertEqual(migrated["choices"],["D"])
+                write_checkpoint(dict(cp,y=cp["y"]-1))
                 self.assertIsNone(read_checkpoint())
 
 if __name__=="__main__":unittest.main(verbosity=2)

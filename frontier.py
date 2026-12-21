@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from terminal import Terminal, PALETTES
 from graphics import art, sprite, occupied, surface, bolt, MODES, landing_gear
-from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END, METERS_PER_COLUMN, START_X, FORKS, UPPER_MAX, LOWER_MIN, branch_seed
+from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END, METERS_PER_COLUMN, START_X, FORKS, UPPER_MAX, LOWER_MIN, branch_seed, FORK_SHARED, FORK_MERGE, FORK_TRANSITION
 
 W, H = 80, 24
 TICK = .095 / .8  # 20% fewer game ticks per second than v0.5.0
@@ -21,8 +21,8 @@ SHIP = SPRITES["ship"]
 SHIP_HALF = len(SHIP[0])//2
 SHIP_HEIGHT = len(SHIP)
 LAND_HEIGHT = SHIP_HEIGHT+1
-GROUNDED = {"gun","rest_bat"}
-CEILING = {"crawler"}
+GROUNDED = {"gun"}
+CEILING = {"crawler","rest_bat"}
 DIRS={"7":(-1,-1),"8":(0,-1),"9":(1,-1),
       "4":(-1,0),"5":(0,0),"6":(1,0),
       "1":(-1,1),"2":(0,1),"3":(1,1),
@@ -43,6 +43,10 @@ class Enemy:
     alive: bool=True
     spider_state: str="hanging"
     thread_top: int=-1
+    state_ticks: int=0
+    flee_ticks: int=0
+    habitat: tuple=()
+    patrol_dir: int=-1
 
 @dataclass
 class Bolt:
@@ -57,7 +61,7 @@ class Route:
     def __init__(self,seed,choices=()):
         self.seed=seed
         self.choices=tuple(choices)
-        self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones,self.islands=build(seed,self.choices)
+        self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones,self.islands,self.water=build(seed,self.choices)
         rng=random.Random(seed)
         self.enemies=[]
         placements=[(54,"float"),(61,"bat"),(66,"turtle"),(79,"rest_bat"),(88,"crawler"),
@@ -70,6 +74,7 @@ class Route:
             while x<b-20:
                 placements.append((x,rng.choice(("float","gun","cutter","eel","crawler","bat","rest_bat","fish","turtle"))))
                 x+=rng.randint(36,67)
+        self.habitats={}
         # The opening retains its original population. Each chosen suffix
         # develops a distinct, deterministic population of its own.
         for j,c in enumerate(self.choices):
@@ -77,26 +82,38 @@ class Route:
             end=FORKS[j+1]-36 if j+1<len(FORKS) else LENGTH-45
             placements=[(x,k) for x,k in placements if not f-36<=x<end]
             rr=random.Random(branch_seed(seed,self.choices[:j+1]) ^ 0xA483)
-            kinds=("bat","crawler","rest_bat","float","cutter","gun") if c=="U" else ("crawler","turtle","fish","eel","float","gun")
-            x=f+75
+            kinds=("bat","crawler","rest_bat","float","cutter","gun") if c=="U" else ("crawler","float","gun","cutter")
+            if c=="U":
+                # An actual roost and ambush spider, not just random weights.
+                placements.extend(((f+132,"rest_bat"),(f+158,"crawler"),(f+190,"bat")))
+            else:
+                flooded=[v for v in self.water if f+120<=v<end]
+                if flooded:
+                    lo,hi=min(flooded),max(flooded)
+                    for ex,k in ((lo+7,"turtle"),((lo+hi)//2,"fish"),(hi-6,"eel")):
+                        placements.append((ex,k))
+                        self.habitats[(ex,k)]=(lo,hi,self.water[ex])
+            x=f+211
             while x<end-12:
                 placements.append((x,rr.choice(kinds)))
                 x+=rr.randint(29,51)
         # Keep the approach and divider clear of enemies, so the fork is a choice.
         for i,(x,k) in enumerate(sorted(placements)):
-            if any(f-40<=x<=f+(100 if j==len(self.choices) else 70) for j,f in enumerate(FORKS)):continue
+            if any(f-40<=x<=f+122 for f in FORKS):continue
             width=len(SPRITES[k][0])//2
             if k in GROUNDED or k in CEILING:
                 edge=self.bottom if k in GROUNDED else self.top
-                candidates=[j for j in range(max(width,x-12),min(LENGTH-width-2,x+13)) if 0<=edge[j]<H and len(set(edge[j-width:j+width+2]))==1]
+                candidates=[j for j in range(max(width,x-12),min(LENGTH-width-2,x+13)) if not any(f-40<=j<=f+122 for f in FORKS) and 0<=edge[j]<H and len(set(edge[j-width:j+width+2]))==1]
                 if candidates:x=min(candidates,key=lambda j:abs(j-x))
                 elif k in GROUNDED:k="bat"
-                # Spiders can hang beneath sloping ceilings as well.
+                # Spiders and roosting bats can hang beneath sloping ceilings.
             y=(self.bottom[x]-len(SPRITES[k]) if k in GROUNDED else self.top[x]+1 if k in CEILING
                else (self.top[x]+self.bottom[x]-len(SPRITES[k]))//2)
-            if k=="crawler":
+            if k in CEILING:
                 y=max(self.top[max(0,x-width):min(LENGTH,x+width+2)])+1
-            self.enemies.append(Enemy(x,y,k,2 if k in ("gun","eel","crawler","turtle") else 1,x,i*7))
+            habitat=self.habitats.get((x,k),())
+            if habitat:y=max(y,habitat[2]+1)
+            self.enemies.append(Enemy(x,y,k,2 if k in ("gun","eel","crawler","turtle") else 1,x,i*7,habitat=habitat))
         x=LENGTH-20
         self.enemies.append(Enemy(x,10,"sentinel",8,x,15))
 
@@ -114,7 +131,7 @@ class Route:
         # if the five-cell body is clear of adjacent slopes.
         return (SHIP_HALF+1<=x<LENGTH-SHIP_HALF-1
                 and self.bottom[x]<H
-                and not any(f-36<=x<=f+64 for f in FORKS)
+                and not any(f-36<=x<=f+FORK_TRANSITION for f in FORKS)
                 and len(set(self.bottom[x-1:x+3]))==1
                 and self.fit(x,self.bottom[x]-LAND_HEIGHT)
                 and self.gear_clear(x,self.bottom[x]-LAND_HEIGHT))
@@ -128,6 +145,12 @@ class Route:
     def safe(self,x,y):
         candidates=[r for r in range(H-SHIP_HEIGHT+1) if self.fit(x,r)]
         return min(candidates,key=lambda r:abs(r-y)) if candidates else y
+
+    def biome(self,x):
+        for i in range(len(self.choices)-1,-1,-1):
+            if x>=FORKS[i]:
+                return "ROOSTS" if self.choices[i]=="U" else "FLOODED"
+        return "APPROACH"
 
     def edge(self,x,upper=False,mode="unicode"):
         ys=self.top if upper else self.bottom
@@ -160,6 +183,7 @@ class Game:
         self.reason=""
         self.quit=False
         self.new_checkpoint=None
+        self.practice=False
         if checkpoint:
             self.mile=clip(int(checkpoint["mile"]),0,LENGTH-W)
             self.x=clip(int(checkpoint["x"]),7,60)
@@ -282,57 +306,83 @@ class Game:
         self.shots=[b for b in self.shots if b.x<gate or self.route.clear(b.x,b.y)]
 
     def enemy_cells(self,e):
-        return {(e.x+dx,e.y+dy) for dx,dy in occupied(e.kind,self.graphics,self.tick,e.phase)}
+        return {(e.x+dx,e.y+dy) for dx,dy in occupied(e.kind,self.graphics,0 if e.kind=="crawler" and e.spider_state=="hanging" else self.tick,0 if e.kind=="crawler" and e.spider_state=="hanging" else e.phase)}
 
     def ship_cells(self):
         return {(self.wx+i-len(row)//2,self.y+j) for j,row in enumerate(self.craft())
                 for i,ch in enumerate(row) if ch!=" "}
 
     def enemy_frame(self,e):
-        return sprite(e.kind,self.graphics,self.tick,e.phase)
+        return sprite(e.kind,self.graphics,0,0) if e.kind=="crawler" and e.spider_state=="hanging" else sprite(e.kind,self.graphics,self.tick,e.phase)
 
     def advance_enemies(self):
         for e in self.route.enemies:
             if not e.alive or e.born>self.mile+W or e.x<self.mile-7:continue
-            # Resting bats wake and fly only when the scout comes close.
-            if e.kind=="rest_bat" and abs(e.x-self.wx)<17:
+            # Nearby shots startle bats. No extra hostile projectiles.
+            startled=any(not b.enemy and abs(b.x-e.x)<=9 and abs(b.y-e.y)<=4 for b in self.shots)
+            if e.kind=="rest_bat" and (abs(e.x-self.wx)<17 or startled):
                 e.kind="bat";e.y=max(self.route.top[e.x]+1,e.y-1)
+            if e.kind=="bat" and startled:e.flee_ticks=15
+            if e.flee_ticks:e.flee_ticks-=1
             if e.kind=="float" and self.tick%6==0:
                 e.x-=1
                 e.y+=1 if (self.tick//21+e.phase)%2==0 else -1
-            elif e.kind in ("cutter","bat") and self.tick%4==0:
+            elif e.kind=="bat" and e.flee_ticks and self.tick%3==0:
+                e.x+=1 if e.x>=self.wx else -1
+                e.y-=1
+            elif e.kind in ("cutter","bat") and self.tick%4==0 and not e.flee_ticks:
                 e.x-=2 if e.kind=="cutter" else 1
                 e.y+=(self.y>e.y)-(self.y<e.y)
             elif e.kind in ("eel","fish","turtle") and self.tick%5==0:
-                e.x-=1
+                if e.habitat:
+                    lo,hi,level=e.habitat
+                    if e.x<=lo+3 or e.x>=hi-3:
+                        e.patrol_dir=1 if e.x<=lo+3 else -1
+                    e.x=clip(e.x+e.patrol_dir,lo+3,hi-3)
+                else:e.x-=1
                 e.y+=1 if (self.tick//30+e.phase)%2==0 else -1
             elif e.kind=="sentinel" and self.tick%12==0:
                 e.y=clip(e.y+(1 if self.tick//80%2==0 else -1),5,16)
-            if e.x<0:e.alive=False;continue
+            if not 0<=e.x<LENGTH:e.alive=False;continue
             rows=self.enemy_frame(e)
             span=range(max(0,e.x-len(rows[0])//2),min(LENGTH,e.x+(len(rows[0])+1)//2+1))
             high=max(self.route.top[v] for v in span)+1
             low=min(self.route.bottom[v] for v in span)-len(rows)
             if e.kind in GROUNDED:e.y=low
+            elif e.kind=="rest_bat":e.y=high
             elif e.kind=="crawler":
+                e.state_ticks+=1
+                ahead=e.x-self.wx
                 if e.spider_state=="hanging":
                     e.y=high
-                    if 0<=e.x-self.wx<=22:
-                        e.spider_state="dropping"
+                    if 0<=ahead<=22:
+                        e.spider_state="warning";e.state_ticks=0
                         e.thread_top=self.route.top[e.x]
+                elif e.spider_state=="warning":
+                    e.y=high
+                    if e.state_ticks>=4:
+                        e.spider_state="dropping";e.state_ticks=0
                 elif e.spider_state=="dropping":
-                    # Descend along a silk line, then wait/rest before climbing.
-                    if self.tick%3==0:
-                        e.y=min(low,e.y+1)
-                    if e.y>=low:e.spider_state="waiting"
+                    if e.state_ticks%2==0:e.y=min(low,e.y+1)
+                    if ahead<-10 or ahead>30:
+                        e.spider_state="climbing";e.state_ticks=0
+                    elif e.y>=low:
+                        e.spider_state="waiting";e.state_ticks=0
                 elif e.spider_state=="waiting":
                     e.y=low
-                    if abs(e.x-self.wx)>26:e.spider_state="climbing"
+                    if e.state_ticks>=10 and (ahead<-12 or ahead>30):
+                        e.spider_state="climbing";e.state_ticks=0
                 elif e.spider_state=="climbing":
-                    if self.tick%3==0:e.y=max(high,e.y-1)
-                    if e.y<=high:e.spider_state="hanging";e.thread_top=-1
+                    if e.state_ticks%2==0:e.y=max(high,e.y-1)
+                    if e.y<=high:
+                        e.spider_state="hanging";e.thread_top=-1;e.state_ticks=0
                 e.y=clip(e.y,high,low)
-            else:e.y=clip(e.y,high,low)
+            else:
+                if e.habitat:high=max(high,e.habitat[2]+1)
+                e.y=clip(e.y,high,low)
+            # Enemies may not collide or shoot through a rock divider.
+            if not all(self.route.clear(x,y) for x,y in self.enemy_cells(e)):
+                continue
             if self.enemy_cells(e)&self.ship_cells():
                 self.damage("Your craft collided with a hostile object.")
                 if e.kind!="sentinel":e.alive=False
@@ -385,15 +435,22 @@ class Game:
             for upper in (True,False):
                 y,glyph=self.route.edge(x,upper,self.graphics)
                 if 0<=y<H: grid[y][sx]=glyph
-        # The divider is made of literal contour characters, never an image.
+        # Rock is outlined with the same angular contour art as the walls.
         for x,(a,b) in self.route.islands.items():
             sx=x-self.mile
             if 0<=sx<W:
-                for y in range(a,b+1):
+                na,nb=self.route.islands.get(x+1,(a,b))
+                for y in range(a+1,b):
                     if self.route.top[x]<y<self.route.bottom[x]:
-                        paint(sx,y,"#" if self.graphics=="ascii" else "▒")
+                        paint(sx,y,"#" if self.graphics=="ascii" else "░")
+                for y,next_y in ((a,na),(b,nb)):
+                    row,ch=surface(self.graphics,y,next_y)
+                    if self.route.top[x]<row<self.route.bottom[x]:
+                        paint(sx,row,ch)
+        for x,y in self.route.water.items():
+            if 0<=x-self.mile<W and x%3!=2:paint(x-self.mile,y,"~")
         for e in self.route.enemies:
-            if e.alive:
+            if e.alive and all(self.route.clear(x,y) for x,y in self.enemy_cells(e)):
                 if e.kind=="crawler" and e.thread_top>=0:
                     for y in range(e.thread_top+1,e.y):
                         if self.route.clear(e.x,y):paint(e.x-self.mile,y,"|" if self.graphics=="ascii" else "│")
@@ -410,10 +467,15 @@ class Game:
         if len(self.choices)<len(FORKS):
             status+=f"  Fork:{nxt}m"
             if 0<=nxt-meters<=225:
-                status=f"{meters:5d}m  CAVE SPLIT {nxt}m: fly UP or DOWN   Route:{trail}"
+                status=f"{meters:5d}m  CAVE SPLIT {nxt}m: UP/DOWN, 5 to level   Route:{trail}"
+        if self.choices and self.wx-FORKS[len(self.choices)-1]<FORK_MERGE:
+            status=f"{meters:5d}m  Route:{trail}  {self.route.biome(self.wx)} - follow the selected passage"
+        elif self.choices and (len(self.choices)==len(FORKS) or nxt-meters>225):
+            status+=f" {self.route.biome(self.wx)}"
         if self.hull==1 and not self.landed:status=f"{meters:5d}m    D A M A G E D - LAND QUICKLY    Route:{trail}"
         if self.landed:
-            status=f"{meters:5d}m  Craft ready. Route saved. Press T to take off." if self.repaired else f"{meters:5d}m  Repairing craft..."
+            status=(f"{meters:5d}m  Craft ready. Practice only. Press T to take off." if self.practice else f"{meters:5d}m  Craft ready. Route saved. Press T to take off.") if self.repaired else f"{meters:5d}m  Repairing craft..."
+        if self.practice and not self.landed:status="PRACTICE | "+status
         if self.pause:status="Paused. Press P to resume."
         if self.finished:status=self.reason+"  Press ENTER."
         return "\n".join(["".join(row) for row in grid]+[status[:80].ljust(80)])
@@ -426,7 +488,7 @@ def read_checkpoint():
         x=o["mile"]+o["x"]
         rev=o.get("route_revision")
         # Older saves can migrate only before the first altered approach.
-        if rev!=ROUTE_REVISION and not ((rev==3 and x<FORKS[0]-36) or (rev==2 and ENTRANCE_END<=x<FORKS[0]-36)):return None
+        if rev not in (ROUTE_REVISION,4) and not ((rev==3 and x<FORKS[0]-36) or (rev==2 and ENTRANCE_END<=x<FORKS[0]-36)):return None
         choices=o.get("choices",[])
         if not isinstance(choices,list) or any(c not in ("U","D") for c in choices):return None
         if len(choices)!=sum(f<=x for f in FORKS):return None
@@ -452,7 +514,7 @@ def intro(seed,checkpoint,graphics="unicode"):
     rows={4:"P H O S P H O R   F R O N T I E R",
           6:art(graphics)["ship"][0],
           
-          8:"A journey through the forbidden deep.",
+          8:"A journey through the forbidden deep.  v0.7.1",
           10:"7 8 9       Keypad sets the flight direction.",
           11:"4 5 6       5 levels out; arrows also work.",
           12:"1 2 3       S fires backward; D fires forward.",
@@ -473,7 +535,7 @@ def demo_keys(game):
         if gate-game.wx<=24:
             target=6 if len(game.choices)%2==0 else 18
             return ["8" if game.y>target else "2" if game.y<target else "5","d"]
-    if game.choices and game.wx-FORKS[len(game.choices)-1]<32:
+    if game.choices and game.wx-FORKS[len(game.choices)-1]<FORK_MERGE:
         target=6 if game.choices[-1]=="U" else 18
         return ["8" if game.y>target else "2" if game.y<target else "5","d"]
     target=game.route.safe(min(LENGTH-SHIP_HALF-2,game.wx+3),game.y)
@@ -490,6 +552,17 @@ def demo_keys(game):
     target=game.route.safe(game.wx,target)
     return ["8" if game.y>target else "2" if game.y<target else "5","d"]
 
+def practice_game(seed,number,choices=(),graphics="unicode",assist=False):
+    """Begin 100m before the selected junction, without touching saved data."""
+    g=Game(seed,assist,graphics=graphics)
+    g.practice=True
+    g.choices=list(choices)
+    g.route=Route(seed,g.choices)
+    g.mile=FORKS[number-1]-20-START_X
+    g.y=g.route.safe(g.wx,11)
+    g.route.enemies=[e for e in g.route.enemies if e.born>=g.mile]
+    return g
+
 def main():
     p=argparse.ArgumentParser(description="Phosphor Frontier - classic character terminal build.")
     p.add_argument("--seed",type=int)
@@ -497,12 +570,21 @@ def main():
     p.add_argument("--graphics",choices=MODES,default="unicode",help="unicode: stock geometric glyphs; cp437: DOS glyphs; ascii: 7-bit fallback")
     p.add_argument("--assist",action="store_true")
     p.add_argument("--demo",action="store_true")
-    p.add_argument("--snapshot",type=int,metavar="COLUMN",help="render a view at the given scroll column")
-    p.add_argument("--route",type=str.upper,default="",help="U/D branch history for snapshot mode")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--snapshot",type=int,metavar="COLUMN",help="render a view at the given scroll column")
+    mode.add_argument("--practice-fork",type=int,choices=range(1,len(FORKS)+1),metavar="N",help="start 100m before junction N (1-5), never writes saves")
+    p.add_argument("--route",type=str.upper,default="",help="U/D history for snapshot or practice mode")
     args=p.parse_args()
     if args.graphics!="ascii" and hasattr(sys.stdout,"reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     seed=args.seed if args.seed is not None else random.SystemRandom().randrange(1,10**9)
+    if args.practice_fork is not None:
+        required=args.practice_fork-1
+        if any(c not in "UD" for c in args.route) or len(args.route)>required:
+            p.error("--route must contain only U/D choices for earlier forks")
+        practice_choices=args.route.ljust(required,"U")
+    elif args.snapshot is None and args.route:
+        p.error("--route is only valid with --snapshot or --practice-fork")
     if args.snapshot is not None:
         g=Game(seed,graphics=args.graphics)
         g.mile=clip(args.snapshot,0,LENGTH-W)
@@ -511,7 +593,7 @@ def main():
             p.error("--route must consist of U/D choices for forks already reached")
         g.choices=list(args.route.ljust(required,"U"))
         g.route=Route(seed,g.choices)
-        if required and g.wx-FORKS[required-1]<34:
+        if required and g.wx-FORKS[required-1]<FORK_MERGE:
             g.y=6 if g.choices[-1]=="U" else 18
         g.y=g.route.safe(g.wx,g.y)
         print(g.render()); return
@@ -522,8 +604,10 @@ def main():
     try:
         with Terminal(args.palette) as term:
             while True:
-                cp=read_checkpoint()
-                if args.demo:
+                cp=read_checkpoint() if args.practice_fork is None else None
+                if args.practice_fork is not None:
+                    g=practice_game(seed,args.practice_fork,practice_choices,args.graphics,args.assist or args.demo)
+                elif args.demo:
                     g=Game(seed,True,graphics=args.graphics)
                 else:
                     term.show(intro(seed,cp,args.graphics))
@@ -544,11 +628,11 @@ def main():
                     if args.demo and not g.finished:keys+=demo_keys(g)
                     g.step(keys)
                     if g.new_checkpoint:
-                        if not args.demo:write_checkpoint(g.new_checkpoint)
+                        if not args.demo and not g.practice:write_checkpoint(g.new_checkpoint)
                         g.new_checkpoint=None
                     term.show(g.render())
                     time.sleep(max(0,TICK-(time.monotonic()-start)))
-                if args.demo:return
+                if args.demo or args.practice_fork is not None:return
     except (RuntimeError,OSError) as exc:
         print(exc,file=sys.stderr);return 1
     except KeyboardInterrupt:return 0
