@@ -9,12 +9,12 @@ RAY                      EEL                      CAVE SPIDER
         \o/    /o\              o~~-    o-~-            \[o]/    /[o]\     
          |      |                                       /| |\    \| |/     
 
-SENTRY                   FINAL SENTINEL           DAMAGED SCOUT            
-            o                  [=+=]    [=+=]               .+O=>          
-           -#-                 |<o>|    |<#>|                              
-           / \                 [=+=]    [=+=]                              
+SENTRY                   SEA CRUISER              FINAL SENTINEL           
+            o                  <[#]<    <[#]>           [=+=]    [=+=]     
+           -#-                  |_|      |_|            |<o>|    |<#>|     
+           / \                                          [=+=]    [=+=]     
 
-LANDED SCOUT             
-          =+O=>          
-           L L           
+DAMAGED SCOUT            LANDED SCOUT             
+          .+O=>                    =+O=>          
+                                    L L           
 

@@ -22,4 +22,4 @@
                   ▔                                   ╲╱          ╲  ╱╲  ╱      
                                                                    ╲╱  ╲╱       
                                                                                 
-  425m  Hull:■■  PHOSPHOR FRONTIER   Route:-  Fork:1500m                        
+  425m Hull:2/2 Salv:3 APPROACH Route:- Fork:1500m A:Map                        

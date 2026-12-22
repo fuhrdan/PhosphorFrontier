@@ -1,0 +1,25 @@
+                       PHOSPHOR FRONTIER / TERRAIN SURVEY                       
+================================================================================
+  Sector 2/6   1500m - 2995m   Surveyed 3535m                                   
+  # rock  ~ water  B beacon  : fissure  S open  C cache  @ scout  . unknown     
+  # ##        ####                          #############                 ###   
+   #  ########    ###                      #             #      ###    ###   #  
+                     #                                             ## #         
+                      ###   ###           #        C      #    #     #          
+                         ###   #                                                
+                                                              #                 
+       #  ## #                  #####    #       # ###     #                    
+    #  ###########                   #           #####       #                  
+   ############## #                   ###        #####      #                   
+    # #      ####  #                               ##             #             
+              #     #                                            #              
+               #     #                                             #            
+                      #                                                         
+              #        #     B   ####                          ##               
+                        #      ##    #                        #     #           
+  ############           ######       ###### ###### ###### ###       ####   #   
+                                            #      #      #              ### #  
+--------------------------------------------------------------------------------
+  Left / Right: browse surveyed sectors. L: expedition overview.                
+  Chart derived from explored terrain; unsurveyed sections stay hidden.         
+        [A / TAB / ESC] CLOSE     [L] OVERVIEW     [LEFT / RIGHT] SECTOR        

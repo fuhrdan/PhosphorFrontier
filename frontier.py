@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from terminal import Terminal, PALETTES
 from graphics import art, sprite, occupied, surface, bolt, MODES, landing_gear
+from service import UPGRADES, UPGRADE_KEYS, START_SALVAGE, panel
+from exploration import prepare_secrets, open_secret, chart, CACHE_SALVAGE, meters
 from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END, METERS_PER_COLUMN, START_X, FORKS, UPPER_MAX, LOWER_MIN, branch_seed, FORK_SHARED, FORK_MERGE, FORK_TRANSITION
 
 W, H = 80, 24
@@ -28,7 +30,8 @@ DIRS={"7":(-1,-1),"8":(0,-1),"9":(1,-1),
       "1":(-1,1),"2":(0,1),"3":(1,1),
       "up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
 GUNS={"s":(-1,0),"d":(1,0),"e":(1,-1),"c":(1,1)}
-SHOOT_PERIOD={"gun":42,"sentinel":22}
+SHOOT_PERIOD={"gun":42,"sentinel":22,"cruiser":65}
+AQUATIC={"fish","eel","turtle","cutter","cruiser"}
 
 def clip(n,lo,hi): return max(lo,min(hi,n))
 
@@ -58,10 +61,12 @@ class Bolt:
     ttl: int=90
 
 class Route:
-    def __init__(self,seed,choices=()):
+    def __init__(self,seed,choices=(),opened=()):
         self.seed=seed
         self.choices=tuple(choices)
         self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones,self.islands,self.water=build(seed,self.choices)
+        self.secret_sites=prepare_secrets(seed,self.choices,self.top,self.bottom)
+        self.opened=set()
         rng=random.Random(seed)
         self.enemies=[]
         placements=[(54,"float"),(61,"bat"),(66,"turtle"),(79,"rest_bat"),(88,"crawler"),
@@ -82,24 +87,31 @@ class Route:
             end=FORKS[j+1]-36 if j+1<len(FORKS) else LENGTH-45
             placements=[(x,k) for x,k in placements if not f-36<=x<end]
             rr=random.Random(branch_seed(seed,self.choices[:j+1]) ^ 0xA483)
-            kinds=("bat","crawler","rest_bat","float","cutter","gun") if c=="U" else ("crawler","float","gun","cutter")
             if c=="U":
-                # An actual roost and ambush spider, not just random weights.
+                # Roost and ambush spider, plus a varied aerial population.
                 placements.extend(((f+132,"rest_bat"),(f+158,"crawler"),(f+190,"bat")))
+                x=f+211
+                while x<end-12:
+                    placements.append((x,rr.choice(("bat","crawler","rest_bat","float","cutter","gun"))))
+                    x+=rr.randint(29,51)
             else:
-                flooded=[v for v in self.water if f+120<=v<end]
-                if flooded:
-                    lo,hi=min(flooded),max(flooded)
-                    for ex,k in ((lo+7,"turtle"),((lo+hi)//2,"fish"),(hi-6,"eel")):
+                # Spread the hostile fauna across the dive and the deep tunnel.
+                # Each patrol has its own territory rather than one small pond.
+                entries=[(f+82,"turtle",f+70,f+97),
+                         (f+137,"fish",f+124,f+158),
+                         (f+161,"eel",f+151,f+177),
+                         (f+185,"cruiser",f+175,f+204),
+                         (f+218,"cutter",f+208,f+234)]
+                for ex,k,lo,hi in entries:
+                    hi=min(hi,end-8 if j+1==len(self.choices) and j+1==len(FORKS) else end-25)
+                    if ex+3<=hi and ex>=lo+3 and all(v in self.water for v in range(lo,hi+1)):
                         placements.append((ex,k))
-                        self.habitats[(ex,k)]=(lo,hi,self.water[ex])
-            x=f+211
-            while x<end-12:
-                placements.append((x,rr.choice(kinds)))
-                x+=rr.randint(29,51)
-        # Keep the approach and divider clear of enemies, so the fork is a choice.
+                        self.habitats[(ex,k)]=(lo,hi,-1)
+        # Leave the branch choice safe; the underwater entry turtle is the
+        # only exception to the normal post-fork population boundary.
         for i,(x,k) in enumerate(sorted(placements)):
-            if any(f-40<=x<=f+122 for f in FORKS):continue
+            habitat=self.habitats.get((x,k),())
+            if not habitat and any(f-40<=x<=f+122 for f in FORKS):continue
             width=len(SPRITES[k][0])//2
             if k in GROUNDED or k in CEILING:
                 edge=self.bottom if k in GROUNDED else self.top
@@ -112,10 +124,26 @@ class Route:
             if k in CEILING:
                 y=max(self.top[max(0,x-width):min(LENGTH,x+width+2)])+1
             habitat=self.habitats.get((x,k),())
-            if habitat:y=max(y,habitat[2]+1)
-            self.enemies.append(Enemy(x,y,k,2 if k in ("gun","eel","crawler","turtle") else 1,x,i*7,habitat=habitat))
+            if habitat:y=max(y,self.water.get(x,-1)+1)
+            self.enemies.append(Enemy(x,y,k,2 if k in ("gun","eel","crawler","turtle","cruiser") else 1,x,i*7,habitat=habitat))
         x=LENGTH-20
         self.enemies.append(Enemy(x,10,"sentinel",8,x,15))
+        for key in opened:self.unlock(key)
+
+    def unlock(self,key):
+        if key not in self.secret_sites or key in self.opened:return False
+        site=self.secret_sites[key]
+        open_secret(site,self.top,self.bottom,self.islands)
+        self.opened.add(key)
+        return True
+
+    def crack_at(self,x,y):
+        for key,site in self.secret_sites.items():
+            if key in self.opened or not site.crack_left<=x<=site.crack_right:continue
+            edge=self.top if site.upper else self.bottom
+            if min(edge[x],edge[x+1])-1<=y<=max(edge[x],edge[x+1])+1:
+                return key
+        return None
 
     def clear(self,x,y):
         if not (0<=x<LENGTH and 0<=y<H):return False
@@ -126,30 +154,48 @@ class Route:
     def fit(self,x,y):
         return all(self.clear(v,r) for v in range(x-SHIP_HALF,x+SHIP_HALF+1) for r in range(y,y+SHIP_HEIGHT))
 
+    def landing_edge(self,x):
+        # In an opened lower bypass the top of the separating ridge remains
+        # the main corridor's original landing surface.
+        for site in self.secret_sites.values():
+            if not site.upper and site.ridge_start<=x<=site.ridge_end and site.key in self.opened:
+                if x in self.islands:return self.islands[x][0]
+        return self.bottom[x]
+
     def flat(self,x):
-        # The two landing legs span three cells. A shorter shelf is legal
-        # if the five-cell body is clear of adjacent slopes.
-        return (SHIP_HALF+1<=x<LENGTH-SHIP_HALF-1
-                and self.bottom[x]<H
-                and not any(f-36<=x<=f+FORK_TRANSITION for f in FORKS)
-                and len(set(self.bottom[x-1:x+3]))==1
-                and self.fit(x,self.bottom[x]-LAND_HEIGHT)
-                and self.gear_clear(x,self.bottom[x]-LAND_HEIGHT))
+        # Never place beacons on surfaces that move when a seal is opened.
+        if not SHIP_HALF+1<=x<LENGTH-SHIP_HALF-1:return False
+        if any(f-36<=x<=f+FORK_TRANSITION for f in FORKS):return False
+        for site in self.secret_sites.values():
+            if not site.upper and site.mouth-3<=x<=site.exit+3 and not site.ridge_start+3<=x<=site.ridge_end-3:
+                return False
+        edge=self.landing_edge(x)
+        return (edge<H and len({self.landing_edge(v) for v in range(x-1,x+3)})==1
+                and self.fit(x,edge-LAND_HEIGHT)
+                and self.gear_clear(x,edge-LAND_HEIGHT))
 
     def gear_clear(self,x,y):
         return all(self.clear(v,y+SHIP_HEIGHT) for v in (x-1,x+1))
 
     def landing_y(self,x):
-        return self.bottom[x]-LAND_HEIGHT
+        return self.landing_edge(x)-LAND_HEIGHT
 
     def safe(self,x,y):
         candidates=[r for r in range(H-SHIP_HEIGHT+1) if self.fit(x,r)]
         return min(candidates,key=lambda r:abs(r-y)) if candidates else y
 
+    def waterline(self,x):
+        if x in self.water:return self.water[x]
+        return None
+
+    def immersed(self,x,y):
+        level=self.waterline(x)
+        return level is not None and y>=level
+
     def biome(self,x):
         for i in range(len(self.choices)-1,-1,-1):
             if x>=FORKS[i]:
-                return "ROOSTS" if self.choices[i]=="U" else "FLOODED"
+                return "ROOSTS" if self.choices[i]=="U" else "UNDERWATER"
         return "APPROACH"
 
     def edge(self,x,upper=False,mode="unicode"):
@@ -157,9 +203,20 @@ class Route:
         return surface(mode,ys[x],ys[min(x+1,LENGTH-1)])
 
 class Game:
-    def __init__(self,seed=1,assist=False,checkpoint=None,graphics="unicode"):
+    def __init__(self,seed=1,assist=False,checkpoint=None,graphics="unicode",auto_menu=False):
         self.choices=list(checkpoint.get("choices",[])) if checkpoint else []
-        self.route=Route(seed,self.choices)
+        self.route=Route(seed,self.choices,checkpoint.get("opened_secrets",[]) if checkpoint else ())
+        self.surveyed=checkpoint.get("surveyed",checkpoint["mile"]+checkpoint["x"]) if checkpoint else START_X
+        self.stations=set(checkpoint.get("stations",[checkpoint["mile"]+checkpoint["x"]])) if checkpoint else set()
+        self.collected_secrets=set(checkpoint.get("collected_secrets",[])) if checkpoint else set()
+        self.sighted_secrets=set(checkpoint.get("sighted_secrets",[])) if checkpoint else set()
+        self.map_open=False
+        self.chart_index=0
+        self.chart_page="overview"
+        self.chart_sector=0
+        self.chart_message=""
+        self.notice=""
+        self.notice_ticks=0
         self.graphics=graphics
         self.art=art(graphics)
         self.seed=seed
@@ -169,7 +226,14 @@ class Game:
         self.y=self.route.safe(self.wx,11)
         self.dx,self.dy=0,0
         self.tick=0
-        self.hull=2
+        self.upgrades=set(checkpoint.get("upgrades",[])) if checkpoint else set()
+        self.salvage=checkpoint.get("salvage",START_SALVAGE) if checkpoint else START_SALVAGE
+        self.service_bands=set(checkpoint.get("service_bands",[])) if checkpoint else set()
+        self.claimed=set(checkpoint.get("claimed",[])) if checkpoint else set()
+        self.hull=self.max_hull
+        self.auto_menu=auto_menu
+        self.menu_open=False
+        self.service_message=""
         self.landed=False
         self.gear=False
         self.repaired=False
@@ -193,15 +257,116 @@ class Game:
                 self.landed=True
                 self.gear=True
                 self.repaired=True
+                self.menu_open=self.auto_menu
             for en in self.route.enemies:
-                if en.born<self.mile: en.alive=False
+                if en.born<self.mile or self.enemy_id(en) in self.claimed: en.alive=False
 
     @property
     def wx(self): return self.mile+self.x
 
+    @property
+    def max_hull(self):return 3 if "hull" in self.upgrades else 2
+
+    @property
+    def submerged(self):return self.route.immersed(self.wx,self.y)
+
+    def enemy_id(self,e):return f"{e.born}:{e.phase}"
+
+    def checkpoint(self):
+        if not self.landed or not self.repaired:return
+        self.new_checkpoint={"route_revision":ROUTE_REVISION,"seed":self.seed,
+            "mile":self.mile,"x":self.x,"y":self.y,"choices":list(self.choices),
+            "salvage":self.salvage,"upgrades":sorted(self.upgrades),
+            "service_bands":sorted(self.service_bands),"claimed":sorted(self.claimed),
+            "surveyed":self.surveyed,"stations":sorted(self.stations),
+            "opened_secrets":sorted(self.route.opened),"collected_secrets":sorted(self.collected_secrets),
+            "sighted_secrets":sorted(self.sighted_secrets)}
+
+    def finish_service(self):
+        if not self.landed:return
+        self.hull=self.max_hull
+        self.repaired=True
+        self.record_survey()
+        self.stations.add(self.wx)
+        band=max(0,(self.wx-START_X)*METERS_PER_COLUMN)//500
+        if band not in self.service_bands:
+            self.service_bands.add(band);self.salvage+=1
+            self.service_message="Hull restored. +1 salvage for servicing a new sector."
+        else:self.service_message="Hull restored."
+        self.checkpoint()
+
+    def record_survey(self):
+        self.surveyed=max(self.surveyed,self.wx)
+        for key,site in self.route.secret_sites.items():
+            sensor=48 if "scanner" in self.upgrades else 24
+            if 0<=site.crack_left-self.wx<=sensor:
+                self.sighted_secrets.add(key)
+
+    def collect_cache(self):
+        for key,site in self.route.secret_sites.items():
+            if key in self.route.opened and key not in self.collected_secrets:
+                if abs(self.wx-site.cache_x)<=SHIP_HALF and self.y==site.cache_y:
+                    self.collected_secrets.add(key)
+                    self.salvage+=CACHE_SALVAGE
+                    self.notice=f"SECRET CACHE recovered! +{CACHE_SALVAGE} salvage"
+                    self.notice_ticks=80
+
+    def open_chart(self):
+        self.map_open=True
+        self.chart_page="overview"
+        self.chart_sector=min(len(FORKS),max(0,(self.wx-START_X)//(FORKS[0]-START_X)))
+        self.chart_message=""
+        stations=sorted(self.stations)
+        if stations:
+            self.chart_index=min(range(len(stations)),key=lambda i:abs(stations[i]-self.wx))
+        else:self.chart_index=0
+
+    def revisit(self):
+        if not self.landed or not self.repaired or not self.stations:
+            self.chart_message="Revisit requires a fully serviced landing.";return False
+        sites=sorted(self.stations)
+        target=sites[min(self.chart_index,len(sites)-1)]
+        if not self.route.flat(target):
+            self.chart_message="Beacon is no longer a safe landing.";return False
+        dead={self.enemy_id(e) for e in self.route.enemies if not e.alive}|self.claimed
+        self.route=Route(self.seed,self.choices,self.route.opened)
+        for e in self.route.enemies:
+            if self.enemy_id(e) in dead:e.alive=False
+        self.mile=clip(target-START_X,0,LENGTH-W)
+        self.x=target-self.mile
+        self.y=self.route.landing_y(target)
+        self.dx=self.dy=0
+        self.shots=[]
+        self.cooldown=0
+        self.menu_open=False
+        self.map_open=False
+        self.service_message="Revisited charted beacon."
+        self.checkpoint()
+        return True
+
+    def purchase(self,key):
+        if not self.landed or not self.menu_open or key not in UPGRADES:return False
+        item=UPGRADES[key]
+        if item.key in self.upgrades:
+            self.service_message=item.name+" already fitted.";return False
+        if self.salvage<item.cost:
+            self.service_message=f"Need {item.cost-self.salvage} more salvage.";return False
+        self.salvage-=item.cost;self.upgrades.add(item.key)
+        if item.key=="hull" and self.repaired:self.hull=self.max_hull
+        elif item.key=="hull":self.hull+=1
+        if self.repaired:self.checkpoint()
+        self.service_message=item.name+" installed."
+        return True
+
+    def award_enemy(self,e):
+        identity=self.enemy_id(e)
+        if identity not in self.claimed:
+            self.claimed.add(identity)
+            self.salvage+=2 if e.kind in ("cruiser","gun","eel","crawler","turtle") else 1
+
     def craft(self):
         # One-row, five-cell literal scout; the rear cell shows damage.
-        body=self.art["ship" if self.hull==2 else "damaged"]
+        body=self.art["ship" if self.hull>1 else "damaged"]
         return body+(landing_gear(self.graphics),) if self.landed else body
 
     def damage(self,reason,fatal=False):
@@ -215,7 +380,7 @@ class Game:
             self.finished=True
             self.reason=reason
         else:
-            self.dy=1
+            if self.hull==1:self.dy=1
             self.cooldown=9
             self.repair=0
 
@@ -226,6 +391,9 @@ class Game:
         self.gear=True
         self.repaired=False
         self.repair=0
+        self.menu_open=self.auto_menu
+        self.service_message=""
+        self.record_survey()
 
     def fire(self,dx,dy):
         if (dx,dy) not in GUNS.values() or self.tick<self.next_fire or self.landed: return
@@ -233,39 +401,65 @@ class Game:
         y=self.y+(SHIP_HEIGHT if dy>0 else -1 if dy<0 else 0)
         if self.route.clear(x,y):
             self.shots.append(Bolt(x-dx,y-dy,dx,dy))
-            self.next_fire=self.tick+3
+            self.next_fire=self.tick+(2 if "weapons" in self.upgrades else 3)
 
     def step(self,keys=()):
+        if self.map_open:
+            if "q" in keys:self.quit=True;return
+            if any(k in ("a","tab","esc") for k in keys):self.map_open=False;return
+            for k in keys:
+                if k=="l":
+                    self.chart_page="terrain" if self.chart_page=="overview" else "overview"
+                elif self.chart_page=="terrain":
+                    last=min(len(FORKS),max(0,(self.surveyed-START_X)//(FORKS[0]-START_X)))
+                    if k=="left":self.chart_sector=max(0,self.chart_sector-1)
+                    elif k=="right":self.chart_sector=min(last,self.chart_sector+1)
+                elif k in ("up","k"):self.chart_index=max(0,self.chart_index-1)
+                elif k in ("down","j"):self.chart_index=min(max(0,len(self.stations)-1),self.chart_index+1)
+                elif k=="enter":self.revisit();return
+            return
+        if any(k in ("a","tab") for k in keys):
+            self.record_survey();self.open_chart();return
+        # Landed service controls are separate from flight movement keys.
         for k in keys:
+            if k=="esc" and self.menu_open:
+                self.menu_open=False
+                return
             if k in ("esc","q"):
                 self.quit=True
                 return
-            if k=="p": self.pause=not self.pause
-        if self.pause or self.finished: return
+            if k=="p" and not self.menu_open:self.pause=not self.pause
+        if self.pause or self.finished:return
         self.tick+=1
+        self.notice_ticks=max(0,self.notice_ticks-1)
         self.cooldown=max(0,self.cooldown-1)
-        for k in keys:
-            if k in DIRS and not self.landed:
-                self.dx,self.dy=DIRS[k]
-            elif k in GUNS:
-                self.fire(*GUNS[k])
-            elif k=="t" and self.landed and self.repaired:
-                self.landed=False
-                self.gear=False
-                self.y=max(self.route.top[self.wx]+1,self.y-1)
-                self.dx,self.dy=0,-1
         if self.landed:
-            if not self.repaired:
-                self.repair+=1
-                if self.repair>=15:
-                    self.hull=2
-                    self.repaired=True
-                    self.new_checkpoint={"route_revision":ROUTE_REVISION,"seed":self.seed,"mile":self.mile,"x":self.x,"y":self.y,"choices":list(self.choices)}
-            return
+            for k in keys:
+                if k=="m":self.menu_open=not self.menu_open
+                elif self.menu_open and k in UPGRADES:self.purchase(k)
+                elif self.menu_open and k=="r":self.finish_service()
+                elif k=="t" and self.repaired and not self.menu_open:
+                    self.landed=False
+                    self.gear=False
+                    self.y=max(self.route.top[self.wx]+1,self.y-1)
+                    self.dx,self.dy=0,-1
+                    break
+            if self.landed:
+                if not self.repaired:
+                    self.repair+=1
+                    if self.repair>=(8 if "gear" in self.upgrades else 15):
+                        self.finish_service()
+                return
+        else:
+            for k in keys:
+                if k in DIRS:
+                    self.dx,self.dy=DIRS[k]
+                elif k in GUNS:self.fire(*GUNS[k])
         # Stop at the exact fork gate only if the pilot has not aligned with
         # a lane. Vertical steering remains active; no menu or teleport.
         gate=FORKS[len(self.choices)] if len(self.choices)<len(FORKS) else None
-        if self.mile<LENGTH-W and (gate is None or self.wx<gate):
+        drag=self.submerged and "drive" not in self.upgrades and self.tick%5==0
+        if self.mile<LENGTH-W and (gate is None or self.wx<gate) and not drag:
             self.mile+=1
         if self.tick%2==0:
             self.x=clip(self.x+self.dx,7,60)
@@ -293,6 +487,8 @@ class Game:
             else:
                 self.damage("You struck the terrain.",fatal=True)
                 return
+        self.record_survey()
+        self.collect_cache()
         self.advance_enemies()
         self.advance_bolts()
 
@@ -300,7 +496,7 @@ class Game:
         gate=FORKS[len(self.choices)]
         self.choices.append(choice)
         old=self.route
-        self.route=Route(self.seed,self.choices)
+        self.route=Route(self.seed,self.choices,old.opened)
         # Preserve all previously encountered enemies and their state.
         self.route.enemies=[e for e in old.enemies if e.born<gate-36]+[e for e in self.route.enemies if e.born>=gate-36]
         self.shots=[b for b in self.shots if b.x<gate or self.route.clear(b.x,b.y)]
@@ -330,16 +526,23 @@ class Game:
             elif e.kind=="bat" and e.flee_ticks and self.tick%3==0:
                 e.x+=1 if e.x>=self.wx else -1
                 e.y-=1
+            elif e.habitat and e.kind in AQUATIC:
+                cadence=7 if e.kind=="turtle" else 5 if e.kind in ("eel","cruiser") else 3
+                if self.tick%cadence==0:
+                    lo,hi,_=e.habitat
+                    if e.x<=lo+3 or e.x>=hi-3:
+                        e.patrol_dir=1 if e.x<=lo+3 else -1
+                    if e.kind in ("fish","cutter") and self.submerged and abs(e.x-self.wx)<19:
+                        e.patrol_dir=1 if self.wx>e.x else -1
+                        e.y+=(self.y>e.y)-(self.y<e.y)
+                    else:
+                        e.y+=1 if (self.tick//24+e.phase)%2==0 else -1
+                    e.x=clip(e.x+e.patrol_dir,lo+3,hi-3)
             elif e.kind in ("cutter","bat") and self.tick%4==0 and not e.flee_ticks:
                 e.x-=2 if e.kind=="cutter" else 1
                 e.y+=(self.y>e.y)-(self.y<e.y)
             elif e.kind in ("eel","fish","turtle") and self.tick%5==0:
-                if e.habitat:
-                    lo,hi,level=e.habitat
-                    if e.x<=lo+3 or e.x>=hi-3:
-                        e.patrol_dir=1 if e.x<=lo+3 else -1
-                    e.x=clip(e.x+e.patrol_dir,lo+3,hi-3)
-                else:e.x-=1
+                e.x-=1
                 e.y+=1 if (self.tick//30+e.phase)%2==0 else -1
             elif e.kind=="sentinel" and self.tick%12==0:
                 e.y=clip(e.y+(1 if self.tick//80%2==0 else -1),5,16)
@@ -378,7 +581,7 @@ class Game:
                         e.spider_state="hanging";e.thread_top=-1;e.state_ticks=0
                 e.y=clip(e.y,high,low)
             else:
-                if e.habitat:high=max(high,e.habitat[2]+1)
+                if e.habitat:high=max(high,max(self.route.water.get(v,-1) for v in span)+1)
                 e.y=clip(e.y,high,low)
             # Enemies may not collide or shoot through a rock divider.
             if not all(self.route.clear(x,y) for x,y in self.enemy_cells(e)):
@@ -386,10 +589,10 @@ class Game:
             if self.enemy_cells(e)&self.ship_cells():
                 self.damage("Your craft collided with a hostile object.")
                 if e.kind!="sentinel":e.alive=False
-            # Only armed sentries and the final sentinel shoot. Creatures
+            # Only armed sentries, sea cruisers and the final sentinel shoot. Creatures
             # threaten the scout through movement and physical contact.
             period=SHOOT_PERIOD.get(e.kind,0)
-            if e.alive and period and (self.tick+e.phase)%period==0 and self.wx<e.x<self.mile+W:
+            if e.alive and period and (e.kind!="cruiser" or self.submerged) and (self.tick+e.phase)%period==0 and self.wx<e.x<self.mile+W:
                 y=e.y if e.kind=="gun" else e.y+len(rows)//2
                 dx,dy=(-1,0)
                 if e.kind=="gun" and self.y<e.y:dx,dy=(-1,-1)
@@ -400,9 +603,18 @@ class Game:
         for b in self.shots:
             b.ttl-=1
             hit=False
-            for _ in range(2 if b.dx and not b.enemy else 1):
+            speed=2 if b.dx and not b.enemy and ("weapons" in self.upgrades or not self.route.immersed(b.x,b.y)) else 1
+            for _ in range(speed):
                 b.x+=b.dx;b.y+=b.dy
-                if not self.route.clear(b.x,b.y) or not self.mile<=b.x<self.mile+W:
+                if not self.mile<=b.x<self.mile+W:
+                    hit=True;break
+                if not self.route.clear(b.x,b.y):
+                    if not b.enemy:
+                        key=self.route.crack_at(b.x,b.y)
+                        if key is not None and self.route.unlock(key):
+                            self.sighted_secrets.add(key)
+                            self.notice="SECRET PASSAGE OPEN - enter the hidden tunnel"
+                            self.notice_ticks=90
                     hit=True;break
                 if b.enemy:
                     if (b.x,b.y) in self.ship_cells():
@@ -414,6 +626,7 @@ class Game:
                             e.hp-=1;hit=True
                             if e.hp<=0:
                                 e.alive=False
+                                self.award_enemy(e)
                                 if e.kind=="sentinel":
                                     self.finished=self.win=True
                                     self.reason="The expedition is complete."
@@ -423,6 +636,8 @@ class Game:
         self.shots=live
 
     def render(self):
+        if self.map_open:return chart(self)
+        if self.menu_open and self.landed:return panel(self)
         # Like a character terminal: individual outline cells, not a filled
         # tile world. Every frame is exactly 80 columns by 25 rows.
         grid=[[" "]*W for _ in range(H)]
@@ -447,8 +662,30 @@ class Game:
                     row,ch=surface(self.graphics,y,next_y)
                     if self.route.top[x]<row<self.route.bottom[x]:
                         paint(sx,row,ch)
-        for x,y in self.route.water.items():
-            if 0<=x-self.mile<W and x%3!=2:paint(x-self.mile,y,"~")
+        # Show the dive mouth even before selecting the lower branch.
+        # Fully flooded columns have a submerged ceiling, not a surface line.
+        for sx in range(W):
+            x=self.mile+sx
+            level=self.route.waterline(x)
+            if level is None and any(f+4<=x<f+FORK_SHARED for f in FORKS):
+                level=15
+            if level is not None:
+                if 0<=level<H and x%3!=2 and self.route.clear(x,level):
+                    paint(sx,level,"~")
+                # Sparse animated bubbles mark water even when the surface
+                # is above the viewport. They never affect collisions.
+                if x%11==0:
+                    yy=self.route.bottom[x]-2-((self.tick//3+x//11)%7)
+                    if yy>level and self.route.clear(x,yy):
+                        paint(sx,yy,"." if self.graphics=="ascii" else "·")
+        for key,site in self.route.secret_sites.items():
+            if key not in self.route.opened:
+                edge=self.route.top if site.upper else self.route.bottom
+                for x in range(site.crack_left,site.crack_right+1):
+                    if x%2==0:
+                        paint(x-self.mile,min(edge[x],edge[x+1]),":")
+            elif key not in self.collected_secrets:
+                paint(site.cache_x-self.mile,site.cache_y,"$")
         for e in self.route.enemies:
             if e.alive and all(self.route.clear(x,y) for x,y in self.enemy_cells(e)):
                 if e.kind=="crawler" and e.thread_top>=0:
@@ -463,19 +700,32 @@ class Game:
         meters=max(0,(self.wx-START_X)*METERS_PER_COLUMN)
         trail="".join(self.choices) or "-"
         nxt=(len(self.choices)+1)*1500
-        status=f"{meters:5d}m  Hull:{'■'*self.hull if self.graphics!='ascii' else '#'*self.hull:<2}  PHOSPHOR FRONTIER   Route:{trail}"
+        hull=f"{self.hull}/{self.max_hull}"
+        environment="SUBMERGED" if self.submerged else self.route.biome(self.wx)
+        # Keep the lower branch readable even during a full dive.
+        status=f"{meters:5d}m Hull:{hull} Salv:{self.salvage} {environment} Route:{trail}"
         if len(self.choices)<len(FORKS):
-            status+=f"  Fork:{nxt}m"
+            status+=f" Fork:{nxt}m"
             if 0<=nxt-meters<=225:
-                status=f"{meters:5d}m  CAVE SPLIT {nxt}m: UP/DOWN, 5 to level   Route:{trail}"
-        if self.choices and self.wx-FORKS[len(self.choices)-1]<FORK_MERGE:
-            status=f"{meters:5d}m  Route:{trail}  {self.route.biome(self.wx)} - follow the selected passage"
-        elif self.choices and (len(self.choices)==len(FORKS) or nxt-meters>225):
-            status+=f" {self.route.biome(self.wx)}"
-        if self.hull==1 and not self.landed:status=f"{meters:5d}m    D A M A G E D - LAND QUICKLY    Route:{trail}"
+                status=f"{meters:5d}m {'DIVE ' if self.submerged else ''}SPLIT {nxt}m: UP / DOWN, 5 level Route:{trail}"
+        if self.submerged and (len(self.choices)==len(FORKS) or nxt-meters>225):
+            status+=" DRIVE+" if "drive" in self.upgrades else " DRAG"
+        if self.hull==1 and not self.landed:status=f"{meters:5d}m DAMAGED - LAND QUICKLY  {environment} Route:{trail}"
+        if "scanner" in self.upgrades and not self.landed:
+            next_ledge=next((x for x in range(self.wx,min(LENGTH,self.wx+180)) if self.route.flat(x)),None)
+            indicator=f" Ledge:{(next_ledge-self.wx)*METERS_PER_COLUMN}m" if next_ledge is not None else " Ledge:--"
+            status=status[:73-len(indicator)-(11 if self.practice else 0)].rstrip()+indicator
         if self.landed:
-            status=(f"{meters:5d}m  Craft ready. Practice only. Press T to take off." if self.practice else f"{meters:5d}m  Craft ready. Route saved. Press T to take off.") if self.repaired else f"{meters:5d}m  Repairing craft..."
+            flag="SUBMERGED " if self.submerged else ""
+            status=f"{meters:5d}m {flag}{'Ready' if self.repaired else 'Repairing'}  Hull:{hull}  Salv:{self.salvage}  M:Service"
+            if self.repaired:status+="  T:Take off"
+        if not self.landed and self.hull>1:
+            nearby=next((site for key,site in self.route.secret_sites.items() if key not in self.route.opened and 0<=site.crack_right-self.wx and site.crack_left-self.wx<=(48 if "scanner" in self.upgrades else 24)),None)
+            if self.notice_ticks:status=f"{meters:5d}m {environment} {self.notice}  Salv:{self.salvage}"
+            elif nearby:
+                status=f"{meters:5d}m {environment} FISSURE {'ABOVE' if nearby.upper else 'BELOW'} - shoot {nearby.shot}  Salv:{self.salvage}"
         if self.practice and not self.landed:status="PRACTICE | "+status
+        status=status[:73].rstrip()+" A:Map"
         if self.pause:status="Paused. Press P to resume."
         if self.finished:status=self.reason+"  Press ENTER."
         return "\n".join(["".join(row) for row in grid]+[status[:80].ljust(80)])
@@ -488,13 +738,35 @@ def read_checkpoint():
         x=o["mile"]+o["x"]
         rev=o.get("route_revision")
         # Older saves can migrate only before the first altered approach.
-        if rev not in (ROUTE_REVISION,4) and not ((rev==3 and x<FORKS[0]-36) or (rev==2 and ENTRANCE_END<=x<FORKS[0]-36)):return None
+        if rev not in (ROUTE_REVISION,6,5,4) and not ((rev==3 and x<FORKS[0]-36) or (rev==2 and ENTRANCE_END<=x<FORKS[0]-36)):return None
         choices=o.get("choices",[])
         if not isinstance(choices,list) or any(c not in ("U","D") for c in choices):return None
-        if len(choices)!=sum(f<=x for f in FORKS):return None
-        route=Route(o["seed"],choices)
+        surveyed=o.get("surveyed",x)
+        if type(surveyed) is not int or not x<=surveyed<LENGTH:return None
+        if len(choices)!=sum(f<=surveyed for f in FORKS):return None
+        if len(choices)<sum(f<=x for f in FORKS):return None
+        stations=o.get("stations",[x])
+        if not isinstance(stations,list) or len(stations)>LENGTH or any(type(v) is not int or not 7<=v<=LENGTH-W+60 or v>surveyed for v in stations):return None
+        valid_keys={"".join(choices[:i+1]) for i in range(min(4,len(choices)))}
+        opened=o.get("opened_secrets",[])
+        collected=o.get("collected_secrets",[])
+        sighted=o.get("sighted_secrets",[])
+        for records in (opened,collected,sighted):
+            if not isinstance(records,list) or any(not isinstance(k,str) or k not in valid_keys for k in records):return None
+        if not set(collected)<=set(opened):return None
+        upgrades=o.get("upgrades",[])
+        salvage=o.get("salvage",START_SALVAGE)
+        bands=o.get("service_bands",[])
+        claimed=o.get("claimed",[])
+        if not isinstance(upgrades,list) or any(not isinstance(k,str) or k not in UPGRADE_KEYS for k in upgrades):return None
+        if type(salvage) is not int or not 0<=salvage<=100000:return None
+        if not isinstance(bands,list) or any(type(v) is not int or not 0<=v<=20 for v in bands):return None
+        if not isinstance(claimed,list) or len(claimed)>500 or any(not isinstance(v,str) or len(v)>32 for v in claimed):return None
+        route=Route(o["seed"],choices,opened)
+        if any(not route.flat(v) for v in stations):return None
         if route.flat(x) and o["y"]==route.landing_y(x):
-            return dict(o,route_revision=ROUTE_REVISION,choices=choices)
+            return dict(o,route_revision=ROUTE_REVISION,choices=choices,upgrades=upgrades,salvage=salvage,service_bands=bands,claimed=claimed,
+                        surveyed=surveyed,stations=sorted(set(stations)|{x}),opened_secrets=opened,collected_secrets=collected,sighted_secrets=sighted)
     except (OSError,ValueError,KeyError,TypeError):pass
     return None
 
@@ -514,14 +786,14 @@ def intro(seed,checkpoint,graphics="unicode"):
     rows={4:"P H O S P H O R   F R O N T I E R",
           6:art(graphics)["ship"][0],
           
-          8:"A journey through the forbidden deep.  v0.7.1",
+          8:"A journey through the forbidden deep.  v0.9.0",
           10:"7 8 9       Keypad sets the flight direction.",
           11:"4 5 6       5 levels out; arrows also work.",
           12:"1 2 3       S fires backward; D fires forward.",
           14:"E fires up-right; C fires down-right. Enemy shots: *",
           16:"One hit damages your craft. Descend onto a flat ledge to repair.",
-          17:"T takes off. P pauses. ESC returns to this screen.",
-          18:"Every 1500m, fly into the upper or lower tunnel.",
+          17:"M opens service after landing; T takes off. P pauses; ESC exits.",
+          18:"Every 1500m choose a tunnel. A/TAB opens the expedition chart.",
           20:"Press ENTER to begin the expedition.",
           23:f"Route seed: {seed}  |  N: new seed  |  Q: quit"}
     if checkpoint:
@@ -529,15 +801,17 @@ def intro(seed,checkpoint,graphics="unicode"):
     return centered(rows)
 
 def demo_keys(game):
-    if game.landed:return ["t"] if game.repaired else []
+    if game.map_open:return ["a"]
+    if game.landed:return ["m"] if game.menu_open else ["t"] if game.repaired else []
     if len(game.choices)<len(FORKS):
         gate=FORKS[len(game.choices)]
         if gate-game.wx<=24:
             target=6 if len(game.choices)%2==0 else 18
             return ["8" if game.y>target else "2" if game.y<target else "5","d"]
-    if game.choices and game.wx-FORKS[len(game.choices)-1]<FORK_MERGE:
-        target=6 if game.choices[-1]=="U" else 18
-        return ["8" if game.y>target else "2" if game.y<target else "5","d"]
+    for i,c in enumerate(game.choices):
+        if 0<=game.wx-FORKS[i]<FORK_MERGE:
+            target=6 if c=="U" else 18
+            return ["8" if game.y>target else "2" if game.y<target else "5","d"]
     target=game.route.safe(min(LENGTH-SHIP_HALF-2,game.wx+3),game.y)
     if target==game.y:
         v=min(LENGTH-1,game.wx+4)
@@ -561,6 +835,38 @@ def practice_game(seed,number,choices=(),graphics="unicode",assist=False):
     g.mile=FORKS[number-1]-20-START_X
     g.y=g.route.safe(g.wx,11)
     g.route.enemies=[e for e in g.route.enemies if e.born>=g.mile]
+    g.record_survey()
+    return g
+
+def service_practice(seed=42,graphics="unicode",assist=False,auto_menu=False):
+    g=Game(seed,assist,graphics=graphics,auto_menu=auto_menu)
+    g.practice=True
+    g.mile=next(x for x in range(37,47) if g.route.flat(x))-g.x
+    g.hull=1
+    g.land()
+    return g
+
+def secret_practice(seed=42,side="U",graphics="unicode",assist=False):
+    g=Game(seed,assist,graphics=graphics)
+    g.practice=True
+    g.choices=[side];g.route=Route(seed,g.choices)
+    site=g.route.secret_sites[side]
+    g.mile=site.crack_left-14-g.x
+    g.y=g.route.safe(g.wx,17 if site.upper else 6)
+    g.route.enemies=[e for e in g.route.enemies if e.born>=g.mile]
+    g.record_survey()
+    return g
+
+def chart_preview(seed=42,graphics="unicode"):
+    # A representative chart of an example expedition, not the user's save.
+    g=Game(seed,graphics=graphics)
+    g.practice=True
+    g.choices=["U","D"];g.route=Route(seed,g.choices,["U"])
+    g.collected_secrets={"U"};g.sighted_secrets={"U"};g.salvage=7
+    g.stations={x for x in (40,FORKS[0]+107,FORKS[1]+107) if g.route.flat(x)}
+    g.mile=FORKS[1]+107-g.x
+    g.y=g.route.landing_y(g.wx);g.landed=g.repaired=g.gear=True
+    g.record_survey();g.open_chart()
     return g
 
 def main():
@@ -570,9 +876,16 @@ def main():
     p.add_argument("--graphics",choices=MODES,default="unicode",help="unicode: stock geometric glyphs; cp437: DOS glyphs; ascii: 7-bit fallback")
     p.add_argument("--assist",action="store_true")
     p.add_argument("--demo",action="store_true")
+    p.add_argument("--auto-menu",action="store_true",help="automatically show field service on touchdown")
     mode=p.add_mutually_exclusive_group()
     mode.add_argument("--snapshot",type=int,metavar="COLUMN",help="render a view at the given scroll column")
     mode.add_argument("--practice-fork",type=int,choices=range(1,len(FORKS)+1),metavar="N",help="start 100m before junction N (1-5), never writes saves")
+    mode.add_argument("--practice-service",action="store_true",help="start at a landing ledge (no save writes)")
+    mode.add_argument("--practice-secret",type=str.upper,choices=("U","D"),help="practice a sealed side tunnel without save writes")
+    mode.add_argument("--practice-chart",action="store_true",help="try the chart and beacon revisits with sample progress, without saves")
+    mode.add_argument("--chart-preview",action="store_true",help="print a sample expedition chart")
+    mode.add_argument("--terrain-preview",action="store_true",help="print a sample terrain survey")
+    mode.add_argument("--service-preview",action="store_true",help="print a real field-service panel")
     p.add_argument("--route",type=str.upper,default="",help="U/D history for snapshot or practice mode")
     args=p.parse_args()
     if args.graphics!="ascii" and hasattr(sys.stdout,"reconfigure"):
@@ -585,6 +898,15 @@ def main():
         practice_choices=args.route.ljust(required,"U")
     elif args.snapshot is None and args.route:
         p.error("--route is only valid with --snapshot or --practice-fork")
+    if args.chart_preview or args.terrain_preview:
+        g=chart_preview(seed,args.graphics)
+        if args.terrain_preview:
+            g.chart_page="terrain";g.chart_sector=1
+        print(g.render());return
+    if args.service_preview:
+        g=service_practice(seed,args.graphics)
+        g.finish_service();g.menu_open=True
+        print(g.render());return
     if args.snapshot is not None:
         g=Game(seed,graphics=args.graphics)
         g.mile=clip(args.snapshot,0,LENGTH-W)
@@ -601,14 +923,21 @@ def main():
     if size.columns<80 or size.lines<25:
         print("Set your terminal to at least 80 columns by 25 rows.")
         return 1
+    practice_mode=args.practice_fork is not None or args.practice_service or args.practice_secret is not None or args.practice_chart
     try:
         with Terminal(args.palette) as term:
             while True:
-                cp=read_checkpoint() if args.practice_fork is None else None
+                cp=read_checkpoint() if not practice_mode else None
                 if args.practice_fork is not None:
                     g=practice_game(seed,args.practice_fork,practice_choices,args.graphics,args.assist or args.demo)
+                elif args.practice_chart:
+                    g=chart_preview(seed,args.graphics)
+                elif args.practice_secret is not None:
+                    g=secret_practice(seed,args.practice_secret,args.graphics,args.assist)
+                elif args.practice_service:
+                    g=service_practice(seed,args.graphics,args.assist,args.auto_menu)
                 elif args.demo:
-                    g=Game(seed,True,graphics=args.graphics)
+                    g=Game(seed,True,graphics=args.graphics,auto_menu=args.auto_menu)
                 else:
                     term.show(intro(seed,cp,args.graphics))
                     while True:
@@ -617,10 +946,11 @@ def main():
                         if "n" in keys:
                             seed=random.SystemRandom().randrange(1,10**9);term.show(intro(seed,cp,args.graphics))
                         if "enter" in keys:
-                            g=Game(seed,args.assist,graphics=args.graphics);break
+                            g=Game(seed,args.assist,graphics=args.graphics,auto_menu=args.auto_menu);break
                         if "r" in keys and cp:
-                            seed=cp["seed"];g=Game(seed,args.assist,cp,args.graphics);break
+                            seed=cp["seed"];g=Game(seed,args.assist,cp,args.graphics,auto_menu=args.auto_menu);break
                         time.sleep(.06)
+                g.auto_menu=args.auto_menu
                 while not g.quit:
                     start=time.monotonic()
                     keys=term.keys()
@@ -632,7 +962,7 @@ def main():
                         g.new_checkpoint=None
                     term.show(g.render())
                     time.sleep(max(0,TICK-(time.monotonic()-start)))
-                if args.demo or args.practice_fork is not None:return
+                if args.demo or practice_mode:return
     except (RuntimeError,OSError) as exc:
         print(exc,file=sys.stderr);return 1
     except KeyboardInterrupt:return 0

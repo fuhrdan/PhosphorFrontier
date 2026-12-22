@@ -4,7 +4,7 @@ import argparse,sys
 NAMES=(("ship","SCOUT"),("bat","BAT"),("rest_bat","ROOSTING BAT"),
        ("float","JELLY"),("turtle","TURTLE"),("fish","PREDATORY FISH"),
        ("cutter","RAY"),("eel","EEL"),("crawler","CAVE SPIDER"),
-       ("gun","SENTRY"),("sentinel","FINAL SENTINEL"),("damaged","DAMAGED SCOUT"),("landed","LANDED SCOUT"))
+       ("gun","SENTRY"),("cruiser","SEA CRUISER"),("sentinel","FINAL SENTINEL"),("damaged","DAMAGED SCOUT"),("landed","LANDED SCOUT"))
 def gallery(mode="unicode"):
     table=dict(FRAMES[mode]);table["landed"]=(table["ship"][0]+(landing_gear(mode),),);lines=[]
     for k in range(0,len(NAMES),3):

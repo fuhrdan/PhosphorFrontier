@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.7.1 — Native Terminal Edition
+# PHOSPHOR FRONTIER v0.9.0 — Native Terminal Edition
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -36,27 +36,147 @@ Num Lock on: 7/8/9 move up-left/up/up-right, 4/5/6 left/level/right,
 1/2/3 down-left/down/down-right. Arrow keys also set persistent directions.
 The world scrolls automatically, 20% more slowly than v0.5.0.
 Only four keys fire: S backward, D forward, E up-right, C down-right.
-Only sentries and the final sentinel shoot; all hostile shots use *.
-P pauses; Q/Esc goes back to the title.
+Only sentries, sea cruisers, and the final sentinel shoot; all hostile shots use *.
+P pauses; Q/Esc goes back to the title. A or Tab opens the chart (Esc closes the chart).
 
-The craft has two hits. First hit damages it and forces descent; steer toward
+The craft starts with two hull points. At one remaining point, descent is forced; steer toward
 a short flat ledge. The two landing legs appear only when touchdown has successfully occurred;
 they never extend while descending and retract on takeoff. Both feet must fit on level terrain and the
-five-cell scout body must clear neighboring slopes. Second hit or terrain
-collision ends the run. The world stops scrolling while landed; after about
+five-cell scout body must clear neighboring slopes. Losing all hull points or striking terrain
+ends the run. The world stops scrolling while landed; after about
 two seconds the ship repairs itself and records a checkpoint in FRONTIER.DAT.
-Press T to take off. Choose R at the
+Press M for field service while landed, or T to take off when ready.
+Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
-is optional and prevents damage. Demo and practice-fork modes never write checkpoints.
+is optional and prevents damage. Demo and all practice modes never write checkpoints.
 
-**Save compatibility:** v0.7.1 preserves the U/D route history. A v0.7.0
-checkpoint migrates only if its saved landing position is still safe and flat
-in the new terrain. The game does not silently relocate the ship or change a
-route choice. If Resume is unavailable, start a new expedition. Older v0.6.1
-checkpoints remain eligible before the first changed junction approach;
-v0.6.0 checkpoints must additionally be past the altered entrance.
+**Save compatibility:** v0.9.0 retains the complete route history even when
+returning to an earlier beacon, plus the explored distance, recorded beacons,
+opened and sighted secret passages, recovered caches, salvage and upgrades.
+v0.8.0 and eligible older saves migrate only if their saved landing coordinates
+still form a valid shelf. Their initial chart contains the current serviced
+landing and prior route choices. Changed terrain can invalidate an old landing;
+the game refuses unsafe saves instead of moving the craft. Copy FRONTIER.DAT
+into the new version folder if you want to try resuming.
 
-## What's new in v0.7.1 — Roosts and Flooded Caverns
+## What's new in v0.9.0 — The Lost Passages
+
+### Expedition chart
+
+Press **A or Tab**, from flight or the landing service panel, to open the
+expedition chart. Flight and service time stop while it is open. The overview
+shows high-water survey progress, position, the five committed route choices,
+discovered fissures, opened tunnels, recovered caches and landing beacons.
+Press **L** to switch to the actual terrain survey, with deployed contour
+geometry, beacons, water and discovered hidden passages. Left/Right browses
+surveyed 1,500m sectors. Uncharted terrain is hidden. Press A, Tab or Esc to close.
+
+### Secret connecting passages
+
+Four optional side tunnels are generated in the first four chosen sectors.
+The fifth sector retains the original final sentinel approach. The upper
+routes have sealed ceiling fissures; lower routes have sealed underwater
+trenches. Look for the **:** markers on the rock contour and the HUD prompt.
+
+- E fires diagonally upward into a ceiling fissure.
+- C fires diagonally downward into a trench fissure.
+- After opening the rock, steer into the hidden lane and level out. The main
+  corridor remains passable if you prefer to continue without exploring.
+- The $ cache is an actual pickup. Fly directly through its row to collect
+  4 salvage. Continue through the rejoining passage (do not stay in the
+  bypass lane once the dividing ridge ends).
+- The terrain scanner detects fissures at twice the default distance.
+- Openings and caches are saved at the next serviced landing. Caches are
+  recoverable once per expedition; revisiting does not grant extra salvage.
+
+### Persistent revisits
+
+Each completed landing service records a beacon. From a fully serviced,
+landed craft, open the chart's overview, select a beacon with Up/Down or
+J/K and press Enter to revisit it. This returns to an already visited site,
+never advances to an unknown region, and retains the full route history,
+salvage, upgrades, opened tunnels and recovered caches. Defeated enemies
+with claimed rewards remain defeated; surviving enemies may reset their
+patrol positions on revisiting. Route choices stay committed (revisiting
+does not let you select an alternate branch in the same expedition).
+
+### Immediate playtest shortcuts
+
+```cmd
+PLAY.cmd --seed 42 --practice-secret U --palette green
+PLAY.cmd --seed 42 --practice-secret D --palette green
+PLAY.cmd --seed 42 --practice-chart --palette green
+PLAY.cmd --seed 42 --chart-preview
+PLAY.cmd --seed 42 --terrain-preview
+```
+
+The secret practice starts just before a sealed passage. Press E or C
+repeatedly while keeping the ship level until the wall opens, then steer
+into the upper or lower side lane. Add --assist if desired.
+Chart practice starts at a serviced beacon with an example surveyed route,
+including a discovered cache and three recorded beacons; it is not your
+actual saved expedition. All practice modes are isolated from real saves.
+The preview options print the actual terminal buffers without starting play.
+
+## v0.8.0 historical changes — Into the Deep
+
+### Sustained underwater routes
+
+Choose DOWN at a 1,500m junction and enter the visible waterline below the
+divider. The camera follows the sub into a continuous flooded passage extending
+roughly 1,300 meters to the next junction approach. The surface rises out of
+view during the dive; bubbles and the SUBMERGED HUD remain visible below it.
+The craft can navigate and land on underwater rock shelves. Ordinary lower
+segments return toward the next junction; choosing DOWN at the final junction
+keeps the final chamber underwater.
+
+The underwater passage has multiple separate hostile patrol areas: a turtle
+near the descent, predatory fish and eels in the deep tunnel, a sea cruiser
+that fires occasional shots, and a hunting ray. Each patrol stays in its
+water territory. Fish and rays pursue nearby submerged ships. Baseline
+underwater motion has 20% scrolling drag and player bolts travel one cell per
+tick rather than two. Steering and touchdown rules remain familiar.
+
+### Field service and upgrades
+
+The landing HUD displays M:Service and, after repair, T:Take off.
+Press M to open the ship schematic and system overview. Press M or ESC to
+close it. Repairs continue automatically while the menu is open; R completes
+hull repairs immediately for free. T is only active after closing the menu.
+To open the service display automatically at every landing, launch with
+--auto-menu. No menu or upgrades are accessible in flight.
+
+| Key | Upgrade | Salvage | Effect |
+|---|---|---:|---|
+| 1 | Reinforced hull | 4 | Maximum hull rises from 2 to 3 |
+| 2 | Hydro drive | 3 | Removes underwater scrolling drag |
+| 3 | Pulse stabilizer | 4 | Shortens shot cooldown and restores submerged bolt speed |
+| 4 | Service struts | 3 | Automatic repair time drops from 15 to 8 ticks |
+| 5 | Terrain scanner | 2 | HUD locates landing ledges and detects fissures earlier |
+
+Start with 3 salvage. Shooting an enemy yields 1 salvage (2 for armored or
+armed enemies). The first serviced landing in each 500m sector earns another
+salvage; re-servicing the same sector does not give extra rewards. An upgrade
+is installed once. Purchases and repairs become part of the serviced landing
+checkpoint; purchases during an unfinished repair are saved when that repair
+completes. No real currency is involved.
+
+### Immediate playtest shortcuts
+
+```cmd
+PLAY.cmd --seed 42 --practice-fork 1 --palette green
+PLAY.cmd --seed 42 --practice-service --palette green
+PLAY.cmd --seed 42 --practice-service --auto-menu
+PLAY.cmd --seed 42 --service-preview
+PLAY.cmd --seed 42 --snapshot 448 --route D
+```
+
+Practice-service starts landed and damaged on an early ledge, with regular
+salvage and repair rules. All practice modes skip reading and writing the
+saved expedition. The --service-preview option prints the actual service
+panel without starting the game.
+
+## v0.7.1 historical changes — Roosts and Flooded Caverns
 
 - More natural craggy fork contours, a readable outlined rock divider, and
   identical geometry near the pilot before and after committing to a branch.
@@ -65,7 +185,7 @@ v0.6.0 checkpoints must additionally be past the altered entrance.
   Bats scatter from nearby player gunfire instead of always chasing the scout.
 - The lower branch contains a visible flooded basin with fish, eels and
   turtles that patrol beneath the waterline and reverse at the pool's edges.
-  Water is passable: flight, firing and repair rules are unchanged.
+  (Replaced by sustained dives and underwater drag in v0.8.0.)
 - Spiders hang still, give a short animated warning, descend on silk, wait
   near the floor, and climb back once the scout passes. Silk remains visual.
 - A guaranteed short recovery shelf follows every chosen junction, with
@@ -96,7 +216,8 @@ PLAY.cmd --seed 42 --snapshot 428 --route U
 PLAY.cmd --seed 42 --snapshot 448 --route D
 ```
 
-PREVIEW-FORK*.txt, PREVIEW-ROOSTS.txt and PREVIEW-FLOODED.txt contain the actual
+PREVIEW-FORK*.txt, PREVIEW-ROOSTS.txt, PREVIEW-FLOODED.txt and
+PREVIEW-SERVICE.txt contain the actual
 character-cell buffers from this build. No simulated artwork is used.
 
 ## What's new in v0.7.0 — The Forked Deep
@@ -177,7 +298,13 @@ landing, visible gear, repair and checkpoint, exact-size buffers, 100-seed
 terrain reachability, every one of the 32 possible branch histories on three seeds, dropping spiders,
 branch checkpoint restoration, assisted missions, complete spider lifecycle,
 bat scatter, water-bound patrols, 60 additional seeded route profiles with
-recovery shelves, old save migration and practice mode.
-This release passed automated simulation, terminal snapshots and an interactive
-Linux pseudo-terminal smoke test.
+recovery shelves, old save migration and practice mode. v0.8.0 also tests sustained submerged
+routes, full service menu flow, upgrade effects, salvage rewards and
+checkpoint persistence. v0.9.0 additionally tests live steering and firing
+through both secret passages, all 32 branch histories with opened side tunnels
+and cache collection, map freeze and terrain views, legacy checkpoint
+migration, and persistent beacon revisits.
+This release passed automated simulation, terminal snapshots and interactive
+Linux pseudo-terminal smoke tests for chart navigation, beacon revisits,
+and opening both fissure types through actual terminal firing input.
 Windows interactive play has not yet been tested in this environment.

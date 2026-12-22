@@ -1,0 +1,25 @@
+                      PHOSPHOR FRONTIER  /  FIELD SERVICE                       
+================================================================================
+  Hull [##] 2/2   Salvage: 4      SURFACE SERVICE                               
+  Hull restored. Ready for departure.                                           
+                      [5] SCANNER       [1] HULL                                
+                           |                 |                                  
+                      _____+_________________+____                              
+   [2] DRIVE  >>>====[ ENGINE | SCOUT CORE | GUNS ]==> [3] WEAPONS              
+                      \__________________________/                              
+                           |                 |                                  
+                           L---[4] STRUTS----L                                  
+--------------------------------------------------------------------------------
+  KEY  SYSTEM                 EFFECT                                    COST    
+  [1]  Reinforced hull       +1 maximum hull point (3 total)           4 SALV   
+  [2]  Hydro drive           Restores normal underwater travel speed   3 SALV   
+  [3]  Pulse stabilizer      Faster fire; full-speed underwater bolts   4 SALV  
+  [4]  Service struts        Automatic repairs in 8 ticks (was 15)     3 SALV   
+  [5]  Terrain scanner       Find ledges and detect fissures sooner    2 SALV   
+--------------------------------------------------------------------------------
+  Hull restored. +1 salvage for servicing a new sector.                         
+  R  Repair / restore hull (free)                                               
+  M or ESC  Return to the landed craft   A/TAB  Chart                           
+  Upgrades remain fitted for this expedition and its checkpoints.               
+  PRACTICE - progress is not saved.                                             
+           [1-5] INSTALL    [R] REPAIR    [A] MAP    [M / ESC] CLOSE            

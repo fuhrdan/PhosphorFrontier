@@ -88,4 +88,4 @@ class Terminal:
 
 
 def map_key(c):
-    return {"\x1b":"esc","\r":"enter","\n":"enter"," ":"space"}.get(c,c.lower())
+    return {"\x1b":"esc","\r":"enter","\n":"enter"," ":"space","\t":"tab"}.get(c,c.lower())

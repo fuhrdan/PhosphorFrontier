@@ -9,12 +9,12 @@ RAY                      EEL                      CAVE SPIDER
         ◤◆◥    ◥◆◤              ◉≈≈╴    ◉~≈╶            ╲▙▓▟╱    ╱▙▓▟╲     
          ╵      ╵                                       ╱╵ ╵╲    ╲╵ ╵╱     
 
-SENTRY                   FINAL SENTINEL           DAMAGED SCOUT            
-            ▪                  ╔═╤═╗    ╔═╤═╗               ░╬▣▰▶          
-           ╞▓╡                 ║◀◉▶║    ║◀●▶║                              
-           ╱ ╲                 ╚═╧═╝    ╚═╧═╝                              
+SENTRY                   SEA CRUISER              FINAL SENTINEL           
+            ▪                  ◀▟▓▙◀    ◀▟▓▙◂           ╔═╤═╗    ╔═╤═╗     
+           ╞▓╡                  ╚═╝      ╚═╝            ║◀◉▶║    ║◀●▶║     
+           ╱ ╲                                          ╚═╧═╝    ╚═╧═╝     
 
-LANDED SCOUT             
-          ≡╬▣▰▶          
-           ╧ ╧           
+DAMAGED SCOUT            LANDED SCOUT             
+          ░╬▣▰▶                    ≡╬▣▰▶          
+                                    ╧ ╧           
 

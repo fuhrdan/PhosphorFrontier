@@ -77,7 +77,7 @@ class ClassicTests(unittest.TestCase):
             if mode=="unicode":
                 self.assertIn("≡╬▣▰▶",frame)
             table=art(mode)
-            self.assertEqual(set(table),{"ship","damaged","float","cutter","eel","gun","crawler","sentinel","bat","rest_bat","turtle","fish"})
+            self.assertEqual(set(table),{"ship","damaged","float","cutter","eel","gun","crawler","sentinel","bat","rest_bat","turtle","fish","cruiser"})
             for sprite in table.values():
                 self.assertTrue(all(len(row)==len(sprite[0]) for row in sprite))
         self.assertTrue(all(ord(c)<0x10000 for row in art().values() for line in row for c in line))
@@ -131,13 +131,15 @@ class ClassicTests(unittest.TestCase):
             g=Game(42,graphics=mode);g.route.enemies=[]
             g.shots=[Bolt(g.wx+10,g.y,-1,0,True)]
             self.assertIn("*",g.render())
-        self.assertEqual(set(SHOOT_PERIOD),{"gun","sentinel"})
+        self.assertEqual(set(SHOOT_PERIOD),{"gun","sentinel","cruiser"})
         for kind in SPRITES:
             if kind in ("ship","damaged"):continue
             g=Game()
             x=g.wx+25
             g.route.enemies=[Enemy(x,g.y,kind,2,x,0)]
             if kind in SHOOT_PERIOD:
+                if kind=="cruiser":
+                    g.route.water={v:-1 for v in range(LENGTH)}
                 g.tick=SHOOT_PERIOD[kind]
                 g.advance_enemies()
                 self.assertTrue(any(b.enemy for b in g.shots),kind)
@@ -372,16 +374,23 @@ class ClassicTests(unittest.TestCase):
         f=FORKS[0]
         upper,lower=Route(42,"U"),Route(42,"D")
         self.assertFalse(upper.water)
-        self.assertGreater(len(lower.water),20)
+        self.assertGreaterEqual(len(lower.water),250)
         self.assertEqual(upper.biome(f+150),"ROOSTS")
-        self.assertEqual(lower.biome(f+150),"FLOODED")
+        self.assertEqual(lower.biome(f+150),"UNDERWATER")
+        self.assertEqual(lower.water[f],15)
+        self.assertTrue(all(lower.water[x]==-1 for x in range(f+92,FORKS[1]-60)))
+        self.assertTrue(all(x in lower.water for x in range(f,FORKS[1]-36)))
         self.assertTrue(any(e.kind=="crawler" and f+122<=e.born<FORKS[1]-36 for e in upper.enemies))
         self.assertTrue(any(e.kind=="rest_bat" and f+122<=e.born<FORKS[1]-36 for e in upper.enemies))
         fish=[e for e in lower.enemies if e.habitat]
-        self.assertEqual({e.kind for e in fish},{"fish","eel","turtle"})
+        self.assertEqual({e.kind for e in fish},{"fish","eel","turtle","cruiser","cutter"})
+        self.assertGreater(max(e.x for e in fish)-min(e.x for e in fish),125)
         for e in fish:
-            lo,hi,y=e.habitat
-            self.assertTrue(lo<=e.x<=hi and e.y>y)
+            lo,hi,_=e.habitat
+            self.assertTrue(lo<=e.x<=hi and lower.immersed(e.x,e.y))
+        final=Route(42,"UUUUD")
+        self.assertTrue(final.immersed(LENGTH-21,10))
+        self.assertTrue(any(e.kind=="cruiser" and e.habitat for e in final.enemies))
         for mode in MODES:
             g=Game(42,True,graphics=mode)
             g.choices=["D"];g.route=Route(42,g.choices);g.mile=f+128
@@ -389,12 +398,12 @@ class ClassicTests(unittest.TestCase):
             for tick in range(1,100):
                 g.tick=tick;g.advance_enemies()
             for e in g.route.enemies:
-                if e.habitat:
-                    lo,hi,y=e.habitat
-                    self.assertTrue(lo<=e.x<=hi and e.y>y)
-                    self.assertTrue(all(g.route.clear(x,y) for x,y in g.enemy_cells(e)))
+                if e.habitat and e.born<=g.mile+W and e.x>=g.mile-7:
+                    lo,hi,_=e.habitat
+                    self.assertTrue(lo<=e.x<=hi and g.route.immersed(e.x,e.y))
             frame=g.render()
-            self.assertIn("~",frame)
+            self.assertIn("SUBMERGED",frame)
+            self.assertIn("." if mode=="ascii" else "·",frame)
             self.assertEqual(len(frame.splitlines()),25)
             self.assertTrue(all(len(line)==80 for line in frame.splitlines()))
             if mode=="ascii":self.assertTrue(frame.isascii())
@@ -435,5 +444,270 @@ class ClassicTests(unittest.TestCase):
                 self.assertEqual(migrated["choices"],["D"])
                 write_checkpoint(dict(cp,y=cp["y"]-1))
                 self.assertIsNone(read_checkpoint())
+
+    def test_service_menu_and_purchase(self):
+        g=service_practice(42,"ascii")
+        self.assertTrue(g.landed)
+        self.assertIn("M:Service",g.render())
+        self.assertFalse(g.menu_open)
+        self.assertFalse(g.purchase("1"))
+        g.step(["m","r"])
+        self.assertTrue(g.menu_open)
+        self.assertTrue(g.repaired)
+        self.assertEqual(g.salvage,4)
+        self.assertIn("FIELD SERVICE",g.render())
+        for mode in MODES:
+            g.graphics=mode
+            frame=g.render()
+            self.assertTrue(frame.isascii())
+            self.assertEqual(len(frame.splitlines()),25)
+            self.assertTrue(all(len(line)==80 for line in frame.splitlines()))
+            for item in UPGRADES.values():self.assertIn(item.name,frame)
+        g.step(["1"])
+        self.assertEqual(g.max_hull,3)
+        self.assertEqual(g.hull,3)
+        self.assertEqual(g.salvage,0)
+        self.assertFalse(g.purchase("1"))
+        self.assertFalse(g.purchase("2"))
+        g.step(["t"]);self.assertTrue(g.landed)
+        g.step(["esc"]);self.assertFalse(g.menu_open);self.assertFalse(g.quit)
+        g.step(["t"]);self.assertFalse(g.landed);self.assertFalse(g.gear)
+        g.step(["m"]);self.assertFalse(g.menu_open)
+
+    def test_all_upgrades_and_save(self):
+        g=service_practice(42)
+        g.practice=False
+        g.step(["m","r"])
+        g.salvage=30
+        for k in UPGRADES:
+            self.assertTrue(g.purchase(k))
+        self.assertEqual(g.salvage,30-sum(u.cost for u in UPGRADES.values()))
+        cp=g.new_checkpoint
+        self.assertEqual(set(cp["upgrades"]),UPGRADE_KEYS)
+        with tempfile.TemporaryDirectory() as d:
+            with patch("frontier.SAVE",Path(d)/"FRONTIER.DAT"):
+                write_checkpoint(cp)
+                saved=read_checkpoint()
+                self.assertIsNotNone(saved)
+                resumed=Game(42,checkpoint=saved)
+                self.assertTrue(resumed.landed)
+                self.assertEqual(resumed.upgrades,UPGRADE_KEYS)
+                self.assertEqual(resumed.max_hull,3)
+                self.assertEqual(resumed.hull,3)
+                self.assertEqual(resumed.salvage,g.salvage)
+                self.assertEqual(resumed.service_bands,g.service_bands)
+                resumed.step(["m","r"])
+                self.assertEqual(resumed.salvage,g.salvage)
+                write_checkpoint(dict(cp,salvage=-1))
+                self.assertIsNone(read_checkpoint())
+
+    def test_service_struts_and_damage(self):
+        g=service_practice(42)
+        g.upgrades.add("gear")
+        for _ in range(7):g.step()
+        self.assertFalse(g.repaired)
+        g.step()
+        self.assertTrue(g.repaired)
+        self.assertEqual(g.hull,2)
+        g.upgrades.add("hull");g.hull=3;g.landed=False
+        g.damage("first hit");self.assertEqual(g.hull,2)
+        g.cooldown=0;g.damage("second hit");self.assertEqual(g.hull,1)
+        self.assertEqual(g.dy,1)
+
+    def wet_game(self):
+        g=Game(42,True)
+        g.choices=["D"];g.route=Route(42,g.choices)
+        g.mile=FORKS[0]+120;g.y=g.route.safe(g.wx,11)
+        g.route.enemies=[]
+        self.assertTrue(g.submerged)
+        return g
+
+    def test_underwater_drag_and_weapon_upgrade(self):
+        g=self.wet_game()
+        g.tick=4;m=g.mile
+        g.step(["5"]);self.assertEqual(g.mile,m)
+        g.upgrades.add("drive");g.tick=9
+        g.step(["5"]);self.assertEqual(g.mile,m+1)
+        # Use a clear test tunnel to isolate projectile speed.
+        g.route.top=[0]*LENGTH;g.route.bottom=[23]*LENGTH
+        g.route.water={x:-1 for x in range(LENGTH)}
+        g.route.islands={}
+        b=Bolt(g.wx+4,11,1,0)
+        g.shots=[b];start=b.x
+        g.advance_bolts();self.assertEqual(b.x,start+1)
+        g.upgrades.add("weapons")
+        g.advance_bolts();self.assertEqual(b.x,start+3)
+        g.shots=[];g.y=11;g.next_fire=0
+        g.fire(1,0);self.assertEqual(g.next_fire,g.tick+2)
+
+    def test_salvage_rewards_and_no_repeat(self):
+        g=Game()
+        e=Enemy(g.wx+8,g.y,"bat",1,g.wx+8,0)
+        g.route.enemies=[e]
+        before=g.salvage
+        g.shots=[Bolt(e.x-2,e.y,1,0)]
+        g.advance_bolts()
+        self.assertFalse(e.alive)
+        self.assertEqual(g.salvage,before+1)
+        g.award_enemy(e)
+        self.assertEqual(g.salvage,before+1)
+        self.assertIn(g.enemy_id(e),g.claimed)
+
+    def test_submerged_service_and_scanner(self):
+        g=self.wet_game()
+        x=next(x for x in range(FORKS[0]+103,FORKS[0]+114) if g.route.flat(x))
+        g.mile=x-g.x
+        g.auto_menu=True
+        g.land()
+        self.assertTrue(g.submerged)
+        self.assertTrue(g.menu_open)
+        self.assertIn("SUBMERGED SERVICE",g.render())
+        g.step(["r"]);g.step(["m"])
+        self.assertIn("M:Service",g.render())
+        g.upgrades.add("scanner")
+        g.step(["t"])
+        self.assertIn("Ledge:",g.render())
+
+    def test_real_secret_shots_and_cache_traversal(self):
+        for side in ("U","D"):
+            g=secret_practice(42,side,"ascii")
+            g.route.enemies=[]
+            site=g.route.secret_sites[side]
+            self.assertIn("FISSURE",g.render())
+            self.assertFalse(g.route.opened)
+            self.assertFalse(g.route.fit(site.cache_x,site.cache_y))
+            for _ in range(60):
+                g.step(["5",site.shot.lower()])
+                if g.route.opened or g.finished:break
+            self.assertFalse(g.finished)
+            self.assertIn(site.key,g.route.opened)
+            self.assertTrue(g.route.fit(site.cache_x,site.cache_y))
+            # Plan a normal-speed steering path through the real tunnel,
+            # allowing for underwater scrolling drag but not assist mode.
+            x,tick=g.wx,g.tick
+            paths={g.y:()}
+            for _ in range(250):
+                tick+=1
+                if not (side=="D" and tick%5==0):x+=1
+                possible={}
+                for y,path in paths.items():
+                    for dy in (-1,0,1) if tick%2==0 else (0,):
+                        yy=y+dy
+                        if not g.route.fit(x,yy):continue
+                        if dy>0 and g.route.flat(x) and yy>=g.route.landing_y(x) and y<=g.route.landing_y(x):continue
+                        if x==site.cache_x and yy!=site.cache_y:continue
+                        possible.setdefault(yy,path+("8" if dy<0 else "2" if dy>0 else "5",))
+                paths=possible
+                self.assertTrue(paths,(side,x))
+                if x>site.end+3:break
+            start=g.salvage
+            for key in next(iter(paths.values())):
+                g.step([key])
+                self.assertFalse(g.finished,(side,g.wx,g.y,g.reason))
+            self.assertGreater(g.wx,site.end)
+            self.assertIn(site.key,g.collected_secrets)
+            self.assertEqual(g.salvage,start+CACHE_SALVAGE)
+            g.collect_cache();self.assertEqual(g.salvage,start+CACHE_SALVAGE)
+
+    def test_open_secret_paths_all_histories(self):
+        import itertools
+        for seed in (1,42,90):
+            for choices in itertools.product("UD",repeat=len(FORKS)):
+                r=Route(seed,choices)
+                for key in r.secret_sites:self.assertTrue(r.unlock(key))
+                self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.top,r.top[1:])),(seed,choices,"top"))
+                self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.bottom,r.bottom[1:])),(seed,choices,"floor"))
+                caches={site.cache_x:site.cache_y for site in r.secret_sites.values()}
+                possible={11}
+                for x in range(16,LENGTH-SHIP_HALF-1):
+                    if (x-15)%2==0:possible={y+dy for y in possible for dy in (-1,0,1)}
+                    possible={y for y in possible if r.fit(x,y)}
+                    if x in FORKS:
+                        c=choices[FORKS.index(x)]
+                        possible={y for y in possible if y<=UPPER_MAX} if c=="U" else {y for y in possible if y>=LOWER_MIN}
+                    if x in caches:possible &= {caches[x]}
+                    self.assertTrue(possible,(seed,choices,x))
+
+    def test_chart_pauses_and_terrain_view(self):
+        g=Game(42)
+        g.step(["a"])
+        self.assertTrue(g.map_open)
+        frozen=g.tick,g.mile,g.y
+        g.step(["d","8"])
+        self.assertEqual((g.tick,g.mile,g.y),frozen)
+        self.assertFalse(g.shots)
+        for mode in MODES:
+            g.graphics=mode
+            frame=g.render()
+            self.assertIn("EXPEDITION CHART",frame)
+            self.assertEqual(len(frame.splitlines()),25)
+            self.assertTrue(all(len(line)==80 for line in frame.splitlines()))
+            self.assertTrue(frame.isascii())
+        g.step(["enter"])
+        self.assertIn("fully serviced",g.chart_message)
+        g.step(["l"])
+        self.assertEqual(g.chart_page,"terrain")
+        frame=g.render()
+        self.assertIn("TERRAIN SURVEY",frame)
+        self.assertIn(".",frame)
+        self.assertEqual(len(frame.splitlines()),25)
+        self.assertTrue(all(len(line)==80 for line in frame.splitlines()))
+        g.step(["right"])
+        self.assertEqual(g.chart_sector,0) # cannot scroll into unexplored sectors
+        g.step(["esc"])
+        self.assertFalse(g.map_open);self.assertFalse(g.quit)
+        g.step()
+        self.assertGreater(g.tick,frozen[0])
+
+    def test_revisit_preserves_world_and_checkpoint(self):
+        g=chart_preview(42,"ascii")
+        g.practice=False
+        g.upgrades.add("hull");g.hull=3
+        first,last=min(g.stations),max(g.stations)
+        self.assertEqual(g.wx,last)
+        surveyed=g.surveyed
+        g.step(["up","up","enter"])
+        self.assertEqual(g.wx,first)
+        self.assertEqual(g.choices,["U","D"])
+        self.assertEqual(g.surveyed,surveyed)
+        self.assertIn("U",g.route.opened)
+        self.assertIn("U",g.collected_secrets)
+        self.assertTrue(g.landed and g.repaired)
+        self.assertEqual(g.hull,3)
+        with tempfile.TemporaryDirectory() as d:
+            with patch("frontier.SAVE",Path(d)/"FRONTIER.DAT"):
+                write_checkpoint(g.new_checkpoint)
+                cp=read_checkpoint()
+                self.assertIsNotNone(cp)
+                saved=Game(42,checkpoint=cp,graphics="ascii")
+                self.assertEqual(saved.wx,first)
+                self.assertEqual(saved.choices,g.choices)
+                self.assertEqual(saved.stations,g.stations)
+                self.assertEqual(saved.surveyed,surveyed)
+                self.assertEqual(saved.route.opened,{"U"})
+                self.assertEqual(saved.collected_secrets,{"U"})
+                self.assertEqual(saved.upgrades,{"hull"})
+                saved.step(["a"])
+                saved.step(["down","down","enter"])
+                self.assertEqual(saved.wx,last)
+                self.assertEqual(saved.salvage,g.salvage)
+                write_checkpoint(dict(cp,collected_secrets=["D"]))
+                self.assertIsNone(read_checkpoint())
+
+    def test_beacon_survey_save_and_migration(self):
+        g=service_practice(42)
+        g.step(["m","r"])
+        self.assertIn(g.wx,g.stations)
+        self.assertEqual(g.new_checkpoint["surveyed"],g.wx)
+        self.assertIn(g.wx,g.new_checkpoint["stations"])
+        with tempfile.TemporaryDirectory() as d:
+            with patch("frontier.SAVE",Path(d)/"FRONTIER.DAT"):
+                legacy=dict(route_revision=6,seed=g.seed,mile=g.mile,x=g.x,y=g.y,choices=[])
+                write_checkpoint(legacy)
+                cp=read_checkpoint()
+                self.assertIsNotNone(cp)
+                self.assertEqual(cp["route_revision"],ROUTE_REVISION)
+                self.assertEqual(cp["stations"],[g.wx])
+                self.assertEqual(cp["surveyed"],g.wx)
 
 if __name__=="__main__":unittest.main(verbosity=2)

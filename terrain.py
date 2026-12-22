@@ -14,7 +14,7 @@ FIXED=[
     (1540,LENGTH,((32,66),(86,118))),
 ]
 MIN_GAP=7
-ROUTE_REVISION=5
+ROUTE_REVISION=7
 METERS_PER_COLUMN=5
 START_X=15
 FORK_INTERVAL=1500
@@ -160,27 +160,23 @@ def _rough_chamber(seed,length):
             roof.append(roof[-1]);floor.append(floor[-1])
     return roof,floor
 
-def _basin(roof,floor,start,end,water):
-    """A shallow flooded chamber, with a level surface and a craggy bed.
+def _flood_branch(f,end,water,last=False):
+    """Dive through the lower mouth, then stay in a flooded tunnel.
 
-    The water is not a solid obstacle and does not alter ship controls.
+    Waterlines are screen-relative: as the camera follows the sub down,
+    the surface rises out of view. An ordinary lower segment resurfaces
+    near the next junction; a final lower segment stays submerged.
     """
-    a,b=start-12,end+12
-    roof_a,roof_b=roof[a],roof[b]
-    floor_a,floor_b=floor[a],floor[b]
-    depth=16
-    for x in range(a,b+1):
-        if x<start:
-            r=_blend(roof_a,5,x-a,12)
-            v=_blend(floor_a,22,x-a,12)
-        elif x>=end:
-            r=_blend(5,roof_b,x-end,12)
-            v=_blend(22,floor_b,x-end,12)
+    for x in range(f,end):
+        if x<f+FORK_MERGE:
+            y=15
+        elif x<f+FORK_TRANSITION:
+            y=_blend(15,-1,x-f-FORK_MERGE,FORK_TRANSITION-FORK_MERGE)
+        elif not last and x>=end-24:
+            y=_blend(-1,24,x-end+24,24)
         else:
-            r=5+min(2,(x-start)//4%4,3-(x-start)//4%4,end-x)
-            v=22+int((x-start)//5%3==1)
-            water[x]=depth
-        roof[x],floor[x]=r,v
+            y=-1
+        water[x]=y
 
 def _recovery_shelf(roof,floor,f,pads):
     # Guaranteed short recovery opportunity immediately after a branch.
@@ -258,12 +254,9 @@ def build(seed,choices=()):
             roof[x]=_blend(rt,tr,x-f-FORK_MERGE,FORK_TRANSITION-FORK_MERGE)
             floor[x]=_blend(ft,tf,x-f-FORK_MERGE,FORK_TRANSITION-FORK_MERGE)
         _recovery_shelf(roof,floor,f,pads)
-        # Lower routes carry a genuine habitat for aquatic patrols.
+        # A lower route is a sustained submerged tunnel, not a pool.
         if chosen=="D":
-            start=f+135
-            stop=min(f+181,end-52)
-            if stop-start>=20:
-                _basin(roof,floor,start,stop,water)
+            _flood_branch(f,end,water,end==LENGTH)
         if i+1<len(FORKS):
             roof[end],floor[end]=t[-1],b[-1]
     return roof,floor,fixed,pads,zones,islands,water

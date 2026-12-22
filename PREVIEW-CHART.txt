@@ -1,0 +1,25 @@
+                      PHOSPHOR FRONTIER / EXPEDITION CHART                      
+================================================================================
+  Position  3535m   Surveyed  3535m   Salvage 7     Route UD                    
+  0m [###################@............................] 8625m                   
+      # charted   . unexplored   @ your craft                                   
+--------------------------------------------------------------------------------
+  JUNCTION       UPPER / ROOSTS       LOWER / ABYSS        SIDE PASSAGE         
+   1500m  +-- U [*] SELECTED    D [ ] unvisited   CACHE RECOVERED               
+         |     continuing surveyed passage                                      
+   3000m  +-- U [ ] unvisited   D [*] SELECTED    --                            
+         |     continuing surveyed passage                                      
+   4500m  +-- U [ ] unvisited   D [ ] unvisited   --                            
+         |     awaiting exploration                                             
+   6000m  +-- U [ ] unvisited   D [ ] unvisited   --                            
+         |     awaiting exploration                                             
+   7500m  +-- U [ ] unvisited   D [ ] unvisited   --                            
+         |     awaiting exploration                                             
+--------------------------------------------------------------------------------
+  SERVICE BEACONS: 3 recorded     CACHES: 1 recovered                           
+     < Beacon 3/3  [3535m  SUBMERGED]                                           
+  Up/Down or J/K selects beacon; ENTER revisits it.                             
+  Chart and discoveries are saved at serviced landings.                         
+  PRACTICE - no real save changes.                                              
+--------------------------------------------------------------------------------
+            [A / TAB / ESC] CLOSE    [L] TERRAIN    [ENTER] REVISIT             
