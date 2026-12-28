@@ -110,19 +110,20 @@ class ClassicTests(unittest.TestCase):
     def test_speed(self):
         self.assertAlmostEqual(1/TICK, .8/.095)
     def test_four_shot_keys(self):
-        self.assertEqual(GUNS, {"w":(0,-1),"s":(0,1),"d":(1,0),"a":(-1,0)})
+        self.assertEqual(GUNS, {"w":(1,-1),"s":(1,1),"d":(1,0),"a":(-1,0)})
         for key,direction in GUNS.items():
             g=Game(42)
             g.route.enemies=[]
             g.step([key])
             self.assertEqual(len(g.shots),1,key)
-            self.assertEqual((g.shots[0].dx,g.shots[0].dy),direction)
+            self.assertEqual((g.shots[0].dx,g.shots[0].curve),direction)
+            self.assertEqual(g.shots[0].dy,0)
         for key in ("space","e","c","x","z"):
             g=Game()
             g.route.enemies=[]
             g.step([key])
             self.assertEqual(g.shots,[],key)
-        g=Game();g.fire(1,1);self.assertEqual(g.shots,[])
+        g=Game();g.fire(0,1);self.assertEqual(g.shots,[])
     def combat_tunnel(self,mode="ascii"):
         g=Game(42,graphics=mode)
         g.route.top=[1]*LENGTH;g.route.bottom=[22]*LENGTH
@@ -130,17 +131,35 @@ class ClassicTests(unittest.TestCase):
         g.y=11
         return g
 
-    def test_cardinal_shots_stay_in_screen_column(self):
-        for key,dy in (("w",-1),("s",1)):
+    def test_curves_launch_forward_and_change_slope(self):
+        curves=[]
+        for key,sign in (("w",-1),("s",1)):
             g=self.combat_tunnel()
+            y=g.y
             g.step([key])
-            b=g.shots[0];screen_x=b.x-g.mile;start_y=b.y
-            self.assertEqual((b.dx,b.dy),(0,dy))
+            b=g.shots[0];self.assertEqual(b.curve,sign)
             self.assertEqual((g.dx,g.dy),(0,0))
-            for n in range(1,5):
-                g.step()
-                self.assertEqual(b.x-g.mile,screen_x)
-                self.assertEqual(b.y,start_y+n*dy)
+            points=[(b.x-g.mile,b.y)]
+            for _ in range(5):
+                g.step();self.assertIn(b,g.shots)
+                points.append((b.x-g.mile,b.y))
+            # Even with auto-scroll, the bolt advances forward every tick.
+            self.assertTrue(all(q[0]>p[0] for p,q in zip(points,points[1:])))
+            self.assertEqual([sign*(yy-y) for _,yy in points],[0,0,1,2,4,6])
+            self.assertGreater(len(b.trail),0)
+            curves.append(points)
+        self.assertEqual([x for x,y in curves[0]],[x for x,y in curves[1]])
+        self.assertEqual([y for x,y in curves[0]],[22-y for x,y in curves[1]])
+
+    def test_horizontal_fire_and_chart_key_separation(self):
+        for key,dx in (("a",-1),("d",1)):
+            g=self.combat_tunnel();g.step([key])
+            b=g.shots[0];x,y=b.x,b.y
+            self.assertEqual(b.curve,0)
+            for _ in range(2):g.step()
+            self.assertEqual(b.y,y)
+            self.assertGreater((b.x-x)*dx,0)
+            self.assertEqual(b.trail,[])
         g=self.combat_tunnel();g.step(["a","8"])
         self.assertFalse(g.map_open)
         self.assertEqual(g.dy,-1)
@@ -149,17 +168,38 @@ class ClassicTests(unittest.TestCase):
         g.step(["a"]);self.assertTrue(g.map_open)
         g.step(["tab"]);self.assertFalse(g.map_open)
 
-    def test_angled_fire_opt_in(self):
-        for key,dy in (("w",-1),("s",1)):
-            g=self.combat_tunnel();g.angled_fire=True
-            g.step([key]);b=g.shots[0]
-            self.assertEqual((b.dx,b.dy),(1,dy))
-            x,y=b.x,b.y
-            g.step();self.assertGreater(b.x,x)
-            self.assertGreater((b.y-y)*dy,0)
+    def test_curve_submerged_forward_progress_and_upgrade(self):
+        for upgraded in (False,True):
+            g=self.combat_tunnel()
+            g.route.water={x:-1 for x in range(LENGTH)}
+            if upgraded:g.upgrades.add("weapons")
+            g.step(["s"])
+            b=g.shots[0];initial_x=b.x-g.mile
+            for _ in range(4):g.step()
+            self.assertIn(b,g.shots)
+            self.assertGreater(b.x-g.mile,initial_x)
+            self.assertGreater(b.y,g.y)
+            self.assertEqual(b.curve,1)
+
+    def test_curve_traces_are_rendered_but_do_not_collide(self):
+        for mode in MODES:
+            g=self.combat_tunnel(mode)
+            g.step(["w"])
+            for _ in range(4):g.step()
+            b=g.shots[0]
+            self.assertTrue(b.trail)
+            frame=g.render();self.assertEqual(len(frame.splitlines()),25)
+            self.assertTrue(all(len(row)==80 for row in frame.splitlines()))
+            if mode=="ascii":self.assertTrue(frame.isascii())
+            if mode=="cp437":frame.encode("cp437")
+            self.assertIn("." if mode=="ascii" else "·",frame)
+            # A hostile object placed on a trace already passed is not hit.
+            x,y=b.trail[0]
+            e=Enemy(x,y,"bat",1,x);g.route.enemies=[e]
+            g.advance_bolts();self.assertTrue(e.alive)
 
     def test_terrain_impacts_and_expiry(self):
-        for direction,wall in (((0,-1),1),((0,1),22)):
+        for direction,wall in (((1,-1),1),((1,1),22)):
             g=self.combat_tunnel()
             g.fire(*direction)
             for _ in range(24):
@@ -173,8 +213,10 @@ class ClassicTests(unittest.TestCase):
             for _ in range(8):g.age_impacts()
             self.assertEqual(g.impacts,[])
         # A shot at an immediately adjacent wall also flashes and consumes a shot.
-        g=self.combat_tunnel();g.y=21
-        g.fire(0,1);self.assertEqual(g.impacts[0].y,22)
+        g=self.combat_tunnel()
+        muzzle=g.wx+SHIP_HALF+1
+        g.route.islands[muzzle]=(g.y-1,g.y+1)
+        g.fire(1,1);self.assertEqual(g.impacts[0].y,g.y)
         self.assertEqual(g.shots,[])
         self.assertGreater(g.next_fire,g.tick)
         # Hostile fire impacts interior rock without opening it.
@@ -255,29 +297,31 @@ class ClassicTests(unittest.TestCase):
     def test_combat_drill_wreck_and_save_isolated(self):
         g=combat_practice(42,"ascii")
         self.assertTrue(g.practice and g.combat_drill)
-        # Press W a single time: kill the overhead creature.
+        # W curves into the target in front and above.
         g.step(["w"])
         for _ in range(5):
             g.step()
             if g.wrecks:break
         self.assertTrue(g.wrecks)
         self.assertEqual(g.mile,0)
-        # A second W clears the wreck safely.
+        wreck=g.wrecks[0]
+        # Sweep D across the falling body's path instead of firing vertically.
         for _ in range(10):
-            g.step(["w"])
+            g.step(["d"])
             if not g.wrecks:break
         self.assertFalse(g.wrecks)
+        self.assertLess(wreck.y,g.route.bottom[wreck.x]-1)
+        self.assertTrue(any(abs(i.x-wreck.x)<=1 and i.y==wreck.y for i in g.impacts))
         self.assertFalse(g.finished)
         self.assertIsNone(g.new_checkpoint)
         self.assertIn("DRILL",g.render())
-        # If the player ignores the falling body, it eventually hits the craft.
-        g=combat_practice(42,"ascii")
-        g.step(["w"])
-        for _ in range(16):
+        # S curves into the lower target.
+        g=combat_practice(42,"ascii");g.step(["s"])
+        for _ in range(8):
             g.step()
-            if g.finished:break
-        self.assertTrue(g.finished)
-        self.assertIn("wreckage",g.reason)
+            if g.wrecks:break
+        self.assertTrue(g.wrecks)
+        self.assertFalse(g.route.enemies[-1].alive)
 
     def test_enemy_fire(self):
         from graphics import bolt,FRAMES

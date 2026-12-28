@@ -49,33 +49,39 @@ def main():
     before=save.read_bytes() if save.exists() else None
     s=Session("--practice-combat")
     try:
-        s.wait(b"DRILL Press W to start")
+        s.wait(b"DRILL W:curve up")
         s.send(b"W")
         s.wait(b"Wrecks:1")
-        s.send(b"w")
+        # Fire D as the wreck falls across the flight line.
+        s.send(b"d")
+        time.sleep(.36)
+        s.send(b"d")
         s.wait(b"Wrecks:0")
-        # A must fire, not open the chart.
         s.send(b"a")
         s.wait(b"DRILL WASD:fire")
         s.send(b"v");s.wait(b"EXPEDITION CHART")
         s.send(b"\t");s.wait(b"DRILL WASD:fire")
-        print("PASS: uppercase W, visible wreck, second W clears, A does not open chart, V/Tab map.")
+        print("PASS: W curved hit, D clears falling wreck, A does not open chart, V/Tab chart.")
     finally:s.close()
     s=Session("--practice-combat")
     try:
-        s.wait(b"DRILL Press W to start")
-        s.send(b"w")
+        s.wait(b"DRILL W:curve up")
+        s.send(b"S")
         s.wait(b"Wrecks:1")
-        s.wait(b"Falling wreckage destroyed your craft.")
-        print("PASS: ignoring a falling wreck destroys the ship in normal mode.")
+        print("PASS: S curves into the lower target and creates a wreck.")
     finally:s.close()
-    s=Session("--practice-combat","--angled-fire")
+    s=Session("--practice-shots")
     try:
-        s.wait(b"DRILL Press W to start")
+        s.wait(b"DRILL W:curve up")
         s.send(b"w")
-        s.wait(b"ANGLED")
-        s.wait(b"Wrecks:1")
-        print("PASS: optional forward-angled W mode produces an actual enemy wreck.")
+        s.wait(b"=+O=>.-")
+        # At the fifth dry step the rising bolt reaches x=42, y=7.
+        s.wait(b"\x1b[8;1H"+b" "*42+b"/")
+        s.send(b"s")
+        s.wait(b"=+O=>.-")
+        # The symmetric diving bolt reaches x=42, y=15.
+        s.wait(b"\x1b[16;1H"+b" "*42+bytes([92]))
+        print("PASS: actual terminal rows show a horizontal launch followed by rising and diving arcs.")
     finally:s.close()
     after=save.read_bytes() if save.exists() else None
     assert before==after

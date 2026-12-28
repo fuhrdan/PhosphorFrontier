@@ -6,26 +6,26 @@
                                                                                 
                                                                                 
                                                                                 
-                             ◢▀◣                                                
-                             ╲│╱                                                
                                                                                 
+                                       ◢▀◣                                      
+                                       ╲│╱                                      
                                                                                 
                   ◢●◣       ≡╬▣▰▶          ◢▀◣                                  
                                            ╲│╱                                  
                                                                                 
                                                                                 
+                                         ◀▟▀▙                                   
+                                          ╵ ╵                                   
                                                                                 
-                            ◀▟▀▙                                                
-                             ╵ ╵                                                
                                                                                 
                                                                                 
                                                                                 
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
-DRILL Press W to start; shoot the falling wreck again! Q:Exit TAB:Map           
+DRILL W:curve up S:curve down  A/D:straight  Q:Exit TAB:Map                     
 
-02 | Rising pulse
+02 | Horizontal launch from nose
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
@@ -33,26 +33,26 @@ DRILL Press W to start; shoot the falling wreck again! Q:Exit TAB:Map
                                                                                 
                                                                                 
                                                                                 
-                             ◢▀◣                                                
-                             ╲│╱                                                
                                                                                 
-                              │                                                 
-                  ◢●◣       ≡╬▣▰▶          ◢▀◣                                  
+                                       ◢▀◣                                      
+                                       ╲│╱                                      
+                                                                                
+                  ◢●◣       ≡╬▣▰▶·─        ◢▀◣                                  
                                            ╲│╱                                  
                                                                                 
                                                                                 
+                                         ◀▟▀▙                                   
+                                          ╵ ╵                                   
                                                                                 
-                            ◀▟▀▙                                                
-                             ╵ ╵                                                
                                                                                 
                                                                                 
                                                                                 
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
-DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  STRAIGHT TAB:Map                  
+DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  CURVED TAB:Map                    
 
-03 | Enemy destroyed; physical wreck and impact
+03 | Projectile is curving upward
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
@@ -60,26 +60,26 @@ DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  STRAIGHT TAB:Map
                                                                                 
                                                                                 
                                                                                 
-                             ░▓░                                                
-                              +                                                 
-                              +                                                 
                                                                                 
-                  ◢●◣       ≡╬▣▰▶          ◢▀◣                                  
+                                       ◢▀◣                                      
+                                       ╲│╱                                      
+                                     ·─                                         
+                  ◢●◣       ≡╬▣▰▶ ···      ◢▀◣                                  
                                            ╱│╲                                  
                                                                                 
                                                                                 
+                                         ◀▟▀▙                                   
+                                          ╱ ╲                                   
                                                                                 
-                            ◀▟▀▙                                                
-                             ╱ ╲                                                
                                                                                 
                                                                                 
                                                                                 
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
-DRILL WASD:fire  5:level  Wrecks:1  Hull:2/2  STRAIGHT TAB:Map                  
+DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  CURVED TAB:Map                    
 
-04 | Wreck has dropped a row
+04 | Enemy destroyed; physical wreck and impact
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
@@ -87,16 +87,16 @@ DRILL WASD:fire  5:level  Wrecks:1  Hull:2/2  STRAIGHT TAB:Map
                                                                                 
                                                                                 
                                                                                 
-                              .                                                 
-                             ▒█▒                                                
-                              .                                                 
                                                                                 
+                                       ░▓░                                      
+                                       +                                        
+                                       +                                        
                  ◥●◤        ≡╬▣▰▶          ◢▀◣                                  
                                            ╱│╲                                  
                                                                                 
                                                                                 
-                           ◀▟▀▙                                                 
-                            ╱ ╲                                                 
+                                         ◀▟▀▙                                   
+                                          ╱ ╲                                   
                                                                                 
                                                                                 
                                                                                 
@@ -104,9 +104,9 @@ DRILL WASD:fire  5:level  Wrecks:1  Hull:2/2  STRAIGHT TAB:Map
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
-DRILL WASD:fire  5:level  Wrecks:1  Hull:2/2  STRAIGHT TAB:Map                  
+DRILL WASD:fire  5:level  Wrecks:1  Hull:2/2  CURVED TAB:Map                    
 
-05 | Second shot cleared wreckage
+05 | Wreck falls toward the flight line
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
@@ -114,16 +114,16 @@ DRILL WASD:fire  5:level  Wrecks:1  Hull:2/2  STRAIGHT TAB:Map
                                                                                 
                                                                                 
                                                                                 
-                             . .                                                
-                            . + .                                               
-                             .+.                                                
-                              +                                                 
-                 ◥●◤        ≡╬▣▰▶                                               
+                                                                                
+                                       .                                        
+                                      +▒█▒                                      
+                                       .                                        
+                 ◥●◤        ≡╬▣▰▶   ─                                           
                                           ◢▀◣                                   
                                           ╱│╲                                   
+                                        ◀▟▀▙                                    
+                                         ╱ ╲                                    
                                                                                 
-                           ◀▟▀▙                                                 
-                            ╵ ╵                                                 
                                                                                 
                                                                                 
                                                                                 
@@ -131,9 +131,36 @@ DRILL WASD:fire  5:level  Wrecks:1  Hull:2/2  STRAIGHT TAB:Map
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
-DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  STRAIGHT TAB:Map                  
+DRILL WASD:fire  5:level  Wrecks:1  Hull:2/2  CURVED TAB:Map                    
 
-06 | Floor impact
+06 | Follow-up cleared wreckage
+                                                                                
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                     .   .                                      
+                                       +                                        
+                ◢●◣         ≡╬▣▰▶ ─    +      ─                                 
+                                       +  ◢▀◣                                   
+                                       ◀▟▀▙│╱                                   
+                                        ╵ ╵                                     
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                                
+DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  CURVED TAB:Map                    
+
+07 | Diving shot impacts floor
                                                                                 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
@@ -147,15 +174,15 @@ DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  STRAIGHT TAB:Map
                                                                                 
                             ≡╬▣▰▶                                               
                                                                                 
-                              │                                                 
                                                                                 
                                                                                 
-                              │                                                 
                                                                                 
                                                                                 
-                              │                                                 
                                                                                 
-                              +                                                 
-▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
                                                                                 
-DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  STRAIGHT TAB:Map                  
+                                                                                
+                                                                                
+                                                 +                              
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                                
+DRILL WASD:fire  5:level  Wrecks:0  Hull:2/2  CURVED TAB:Map                    

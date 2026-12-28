@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.9.1 — Fire & Wreckage
+# PHOSPHOR FRONTIER v0.9.2 — Curved Fire
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -35,9 +35,10 @@ symbols. This is a modern terminal program, not a DOS executable.
 Num Lock on: 7/8/9 move up-left/up/up-right, 4/5/6 left/level/right,
 1/2/3 down-left/down/down-right. Arrow keys also set persistent directions.
 The world scrolls automatically, 20% more slowly than v0.5.0.
-Only WASD fires: W up, S down, A left, D right. These keys never steer.
-Up/down shots stay in their screen column as terrain scrolls.
-Optional --angled-fire fires W/S forward at an angle; A/D remain horizontal.
+Only WASD fires. W launches forward and curves upward; S launches forward
+and curves downward. A and D fire straight left and right. These keys never
+steer. Curved shots have a short, harmless trace, and they continue traveling
+forward while the cave scrolls. No option is needed to enable the curves.
 Only sentries, sea cruisers, and the final sentinel shoot; all hostile shots use *.
 P pauses; Q/Esc goes back to the title. V or Tab opens the chart (Esc closes the chart).
 
@@ -52,7 +53,7 @@ Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
 is optional and prevents damage. Demo and all practice modes never write checkpoints.
 
-**Save compatibility:** v0.9.1 retains the complete route history even when
+**Save compatibility:** v0.9.2 retains the complete route history even when
 returning to an earlier beacon, plus the explored distance, recorded beacons,
 opened and sighted secret passages, recovered caches, salvage and upgrades.
 v0.8.0 and eligible older saves migrate only if their saved landing coordinates
@@ -61,7 +62,29 @@ landing and prior route choices. Changed terrain can invalidate an old landing;
 the game refuses unsafe saves instead of moving the craft. Copy FRONTIER.DAT
 into the new version folder if you want to try resuming.
 
-## What's new in v0.9.1 — Fire & Wreckage
+## What's new in v0.9.2 — Curved Fire
+
+Corrects the v0.9.1 W/S trajectories following playtester feedback. Each
+shot starts horizontally at the scout's nose, then bends more steeply upward
+(W) or downward (S) as it travels. Neither waveform is a fixed diagonal or
+a vertical ray. A short trail shows the changing flight path. The previous
+--angled-fire flag is accepted for compatibility but is no longer necessary.
+Curves remain visible during normal scrolling and underwater. The pulse
+stabilizer still restores full fire rate / underwater projectile speed.
+All terrain collision, enemy death, wreckage and explosion behavior remains
+in place. No route geometry or checkpoint format changed.
+
+```cmd
+PLAY.cmd --seed 42 --practice-shots --palette green
+PLAY.cmd --seed 42 --practice-combat --palette green
+```
+
+The first command opens an empty stationary chamber to see the full curves
+all the way to the ceiling and floor; the second has combat targets.
+Both are isolated from expedition saves. Hold W or S to send a stream
+along the selected curved trajectory. The actual expedition still scrolls.
+
+## Combat features retained from v0.9.1 — Fire & Wreckage
 
 ### Combat design and implementation
 
@@ -73,8 +96,8 @@ game's assets or level data.
 
 1. **Separate flight and guns:** WASD handles four firing directions only;
    arrow keys and the number pad continue to steer, and 5 levels the craft.
-   Default W/S bolts move vertically on screen. For comparison, optional
-   `--angled-fire` gives W/S a forward angle. A/D are always horizontal.
+   W/S bolts launch forward and progressively curve (v0.9.2).
+   A/D are always horizontal.
    The chart moved from A to Tab/V, including the service and map screens.
 2. **Enemy destruction:** a lethal hit awards salvage once and converts
    regular enemies into an animated, tumbling three-cell wreck. Armored
@@ -98,16 +121,16 @@ game's assets or level data.
 
 ```cmd
 PLAY.cmd --seed 42 --practice-combat --palette green
-PLAY.cmd --seed 42 --practice-combat --angled-fire --palette green
+PLAY.cmd --seed 42 --practice-shots --palette green
 PLAY.cmd --seed 42 --palette green
 ```
 
 The combat drill starts in a stationary test chamber and waits for your first
-movement or shot. With default straight fire, press W once to kill the jelly
-above the craft, then fire W again to destroy the falling wreck. Restart the
-drill and try a single shot without following up to see the collision.
-Use S at the floor and W at the roof to see the impact effects; A and D fire
-at lateral targets. The chamber does not scroll; the real expedition still
+movement or shot. From the starting position press W to kill the jelly
+ahead and above the craft, then fire D repeatedly to intercept its wreck
+as it falls across the flight line. Press S to attack the lower target.
+W/S in the empty shots chamber also demonstrate ceiling and floor impacts.
+A and D fire at lateral targets. The chamber does not scroll; the real expedition still
 does. Practice does not write saves. `PREVIEW-COMBAT.txt` contains genuine
 terminal frames captured from the drill at consecutive stages.
 
@@ -130,8 +153,8 @@ The fifth sector retains the original final sentinel approach. The upper
 routes have sealed ceiling fissures; lower routes have sealed underwater
 trenches. Look for the **:** markers on the rock contour and the HUD prompt.
 
-- W fires upward into a ceiling fissure.
-- S fires downward into a trench fissure.
+- W fires forward and curves upward into a ceiling fissure.
+- S fires forward and curves downward into a trench fissure.
 - After opening the rock, steer into the hidden lane and level out. The main
   corridor remains passable if you prefer to continue without exploring.
 - The $ cache is an actual pickup. Fly directly through its row to collect
@@ -163,7 +186,7 @@ PLAY.cmd --seed 42 --terrain-preview
 ```
 
 The secret practice starts just before a sealed passage. Press W or S
-repeatedly while keeping the ship level and passing underneath/above the marked fissure until the wall opens, then steer
+repeatedly while keeping the ship level as you approach the marked fissure until the wall opens, then steer
 into the upper or lower side lane. Add --assist if desired.
 Chart practice starts at a serviced beacon with an example surveyed route,
 including a discovered cache and three recorded beacons; it is not your
@@ -356,13 +379,14 @@ checkpoint persistence. v0.9.0 additionally tests live steering and firing
 through both secret passages, all 32 branch histories with opened side tunnels
 and cache collection, map freeze and terrain views, legacy checkpoint
 migration, and persistent beacon revisits.
-v0.9.1 adds tests for straight and angled firing, chart key separation,
+v0.9.2 tests the progressive turn, forward travel during scrolling, symmetric
+curves, submerged firing, non-colliding traces, chart key separation,
 adjacent and normal-distance impacts, hostile impacts, wreck animation,
 fatal debris collision, second-shot survival, submerged sinking, pause
 behavior, all three graphics modes, and the isolated combat drill.
 See TEST-RESULTS.txt for the actual full regression output.
 The separate POSIX smoke script (python smoke_terminal.py) verified real
-terminal W input, second-hit clearing, fatal wreck contact, V/Tab chart
-controls, optional angled fire, and unchanged save files. Its result is in
+terminal W/S input, second-hit clearing, V/Tab chart controls, the empty
+trajectory chamber, and unchanged save files. Its result is in
 TERMINAL-SMOKE.txt.
 Windows interactive play has not yet been tested in this environment.

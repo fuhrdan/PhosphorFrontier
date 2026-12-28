@@ -1,1 +1,1 @@
-{"route_revision": 7, "seed": 308421703, "mile": 66, "x": 18, "y": 11, "choices": [], "salvage": 5, "upgrades": [], "service_bands": [0], "claimed": ["54:0"], "surveyed": 84, "stations": [82, 84], "opened_secrets": [], "collected_secrets": [], "sighted_secrets": []}
+{"route_revision": 7, "seed": 124427770, "mile": 122, "x": 11, "y": 15, "choices": [], "salvage": 0, "upgrades": ["drive", "weapons"], "service_bands": [1], "claimed": ["100:35", "61:7", "81:21"], "surveyed": 133, "stations": [133], "opened_secrets": [], "collected_secrets": [], "sighted_secrets": []}

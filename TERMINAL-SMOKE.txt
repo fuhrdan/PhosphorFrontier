@@ -1,4 +1,4 @@
-PASS: uppercase W, visible wreck, second W clears, A does not open chart, V/Tab map.
-PASS: ignoring a falling wreck destroys the ship in normal mode.
-PASS: optional forward-angled W mode produces an actual enemy wreck.
+PASS: W curved hit, D clears falling wreck, A does not open chart, V/Tab chart.
+PASS: S curves into the lower target and creates a wreck.
+PASS: actual terminal rows show a horizontal launch followed by rising and diving arcs.
 PASS: actual practice sessions left FRONTIER.DAT untouched.

@@ -1,5 +1,4 @@
 test_all_upgrades_and_save (test_frontier.ClassicTests.test_all_upgrades_and_save) ... ok
-test_angled_fire_opt_in (test_frontier.ClassicTests.test_angled_fire_opt_in) ... ok
 test_assist (test_frontier.ClassicTests.test_assist) ... ok
 test_bats_scatter (test_frontier.ClassicTests.test_bats_scatter) ... ok
 test_beacon_survey_save_and_migration (test_frontier.ClassicTests.test_beacon_survey_save_and_migration) ... ok
@@ -8,11 +7,13 @@ test_branch_biomes_and_water (test_frontier.ClassicTests.test_branch_biomes_and_
 test_branch_checkpoint (test_frontier.ClassicTests.test_branch_checkpoint) ... ok
 test_branch_history_and_clearance (test_frontier.ClassicTests.test_branch_history_and_clearance) ... ok
 test_branch_recovery_and_contours (test_frontier.ClassicTests.test_branch_recovery_and_contours) ... ok
-test_cardinal_shots_stay_in_screen_column (test_frontier.ClassicTests.test_cardinal_shots_stay_in_screen_column) ... ok
 test_chart_pauses_and_terrain_view (test_frontier.ClassicTests.test_chart_pauses_and_terrain_view) ... ok
 test_checkpoint_entrance_revision (test_frontier.ClassicTests.test_checkpoint_entrance_revision) ... ok
 test_combat_animation_render_and_pause (test_frontier.ClassicTests.test_combat_animation_render_and_pause) ... ok
 test_combat_drill_wreck_and_save_isolated (test_frontier.ClassicTests.test_combat_drill_wreck_and_save_isolated) ... ok
+test_curve_submerged_forward_progress_and_upgrade (test_frontier.ClassicTests.test_curve_submerged_forward_progress_and_upgrade) ... ok
+test_curve_traces_are_rendered_but_do_not_collide (test_frontier.ClassicTests.test_curve_traces_are_rendered_but_do_not_collide) ... ok
+test_curves_launch_forward_and_change_slope (test_frontier.ClassicTests.test_curves_launch_forward_and_change_slope) ... ok
 test_damage_and_descent (test_frontier.ClassicTests.test_damage_and_descent) ... ok
 test_enemy_death_wreck_and_second_shot (test_frontier.ClassicTests.test_enemy_death_wreck_and_second_shot) ... ok
 test_enemy_fire (test_frontier.ClassicTests.test_enemy_fire) ... ok
@@ -22,6 +23,7 @@ test_forks_exact_distance_and_gate (test_frontier.ClassicTests.test_forks_exact_
 test_four_shot_keys (test_frontier.ClassicTests.test_four_shot_keys) ... ok
 test_full_assisted_demo (test_frontier.ClassicTests.test_full_assisted_demo) ... ok
 test_graphics_modes (test_frontier.ClassicTests.test_graphics_modes) ... ok
+test_horizontal_fire_and_chart_key_separation (test_frontier.ClassicTests.test_horizontal_fire_and_chart_key_separation) ... ok
 test_land_repair_and_restart (test_frontier.ClassicTests.test_land_repair_and_restart) ... ok
 test_landing_gear (test_frontier.ClassicTests.test_landing_gear) ... ok
 test_mixed_route (test_frontier.ClassicTests.test_mixed_route) ... ok
@@ -50,6 +52,6 @@ test_wreck_collision_fatal_and_shoot_to_survive (test_frontier.ClassicTests.test
 test_wreck_sinks_and_impacts_terrain (test_frontier.ClassicTests.test_wreck_sinks_and_impacts_terrain) ... ok
 
 ----------------------------------------------------------------------
-Ran 50 tests in 27.314s
+Ran 52 tests in 23.022s
 
 OK
