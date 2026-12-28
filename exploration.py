@@ -33,7 +33,7 @@ class Secret:
     @property
     def upper(self):return self.side=="U"
     @property
-    def shot(self):return "E" if self.upper else "C"
+    def shot(self):return "W" if self.upper else "S"
 
 def prepare_secrets(seed,choices,roof,floor):
     """Shape a normal route around a sealed, parallel side tunnel.
@@ -139,7 +139,7 @@ def chart(game):
     put(21,"  "+(game.chart_message or "Chart and discoveries are saved at serviced landings."))
     put(22,"  "+("PRACTICE - no real save changes." if game.practice else "Unvisited branches remain unknown; choices cannot be changed."))
     put(23,"-"*80)
-    put(24,"[A / TAB / ESC] CLOSE    [L] TERRAIN    [ENTER] REVISIT",True)
+    put(24,"[V / TAB / ESC] CLOSE    [L] TERRAIN    [ENTER] REVISIT",True)
     return "\n".join(s.ljust(80) for s in lines)
 
 def terrain_chart(game):
@@ -190,5 +190,5 @@ def terrain_chart(game):
     lines.extend("  "+"".join(row)+"  " for row in cells)
     lines.extend(["-"*80,"  Left / Right: browse surveyed sectors. L: expedition overview.",
         "  Chart derived from explored terrain; unsurveyed sections stay hidden.",
-        "[A / TAB / ESC] CLOSE     [L] OVERVIEW     [LEFT / RIGHT] SECTOR".center(80)])
+        "[V / TAB / ESC] CLOSE     [L] OVERVIEW     [LEFT / RIGHT] SECTOR".center(80)])
     return "\n".join(line[:80].ljust(80) for line in lines)

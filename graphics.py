@@ -86,3 +86,23 @@ def bolt(mode,hostile,dx,dy):
 
 def landing_gear(mode="unicode"):
     return " L L " if mode=="ascii" else " ╧ ╧ "
+
+# Original native character-cell debris and impact animations. All three
+# debris frames have the same occupied width, so rendered collisions agree.
+WRECK_FRAMES={
+    "unicode": ("░▓░","▒█▒","▓▒▓"),
+    "cp437": ("░▓░","▒█▒","▓▒▓"),
+    "ascii": (".#.","%#%","x#x"),
+}
+IMPACT_FRAMES=(
+    (" + "," + "," + "),
+    (" . ","+o+"," . "),
+    (" . . ",".   ."," . . "),
+    ("     ",".   .","     "),
+)
+
+def wreck_frame(mode,age):
+    return WRECK_FRAMES[mode][(age//2)%len(WRECK_FRAMES[mode])]
+
+def impact_frame(mode,age):
+    return IMPACT_FRAMES[min(len(IMPACT_FRAMES)-1,age//2)]

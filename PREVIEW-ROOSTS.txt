@@ -22,4 +22,4 @@
 ▔▔                            ▔▔▔▔╲                                             
                                    ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔╲      ╱▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔╲ 
                                                    ▔▔▔▔▔▔                      ▔
- 2140m ROOSTS FISSURE ABOVE - shoot E  Salv:3 A:Map                             
+ 2140m ROOSTS FISSURE ABOVE - shoot W  Salv:3 TAB:Map                           

@@ -22,4 +22,4 @@
 ▔▔▔▔▔▔╲     ╱▔▔▔▔▔▔▔▔▔▔▔▔╲                     ·                           ╱▔▔▔▔
        ▔▔▔▔▔              ▔▔▔▔▔▔▔╲                                   ╱▔▔▔▔▔     
                                   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔           
- 1690m Hull:2/2 Salv:3 SUBMERGED Route:D Fork:3000m DRAG A:Map                  
+ 1690m Hull:2/2 Salv:3 SUBMERGED Route:D Fork:3000m DRAG TAB:Map                

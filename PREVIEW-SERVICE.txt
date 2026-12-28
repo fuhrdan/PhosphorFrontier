@@ -19,7 +19,7 @@
 --------------------------------------------------------------------------------
   Hull restored. +1 salvage for servicing a new sector.                         
   R  Repair / restore hull (free)                                               
-  M or ESC  Return to the landed craft   A/TAB  Chart                           
+  M or ESC  Return to the landed craft   V/TAB  Chart                           
   Upgrades remain fitted for this expedition and its checkpoints.               
   PRACTICE - progress is not saved.                                             
-           [1-5] INSTALL    [R] REPAIR    [A] MAP    [M / ESC] CLOSE            
+         [1-5] INSTALL    [R] REPAIR    [TAB/V] MAP    [M / ESC] CLOSE          

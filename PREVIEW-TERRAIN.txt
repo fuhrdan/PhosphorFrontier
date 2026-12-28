@@ -22,4 +22,4 @@
 --------------------------------------------------------------------------------
   Left / Right: browse surveyed sectors. L: expedition overview.                
   Chart derived from explored terrain; unsurveyed sections stay hidden.         
-        [A / TAB / ESC] CLOSE     [L] OVERVIEW     [LEFT / RIGHT] SECTOR        
+        [V / TAB / ESC] CLOSE     [L] OVERVIEW     [LEFT / RIGHT] SECTOR        

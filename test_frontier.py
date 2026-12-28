@@ -110,19 +110,175 @@ class ClassicTests(unittest.TestCase):
     def test_speed(self):
         self.assertAlmostEqual(1/TICK, .8/.095)
     def test_four_shot_keys(self):
-        self.assertEqual(GUNS, {"s":(-1,0),"d":(1,0),"e":(1,-1),"c":(1,1)})
+        self.assertEqual(GUNS, {"w":(0,-1),"s":(0,1),"d":(1,0),"a":(-1,0)})
         for key,direction in GUNS.items():
             g=Game(42)
             g.route.enemies=[]
             g.step([key])
             self.assertEqual(len(g.shots),1,key)
             self.assertEqual((g.shots[0].dx,g.shots[0].dy),direction)
-        for key in ("space","a","w","x","z"):
+        for key in ("space","e","c","x","z"):
             g=Game()
             g.route.enemies=[]
             g.step([key])
             self.assertEqual(g.shots,[],key)
-        g=Game();g.fire(0,1);self.assertEqual(g.shots,[])
+        g=Game();g.fire(1,1);self.assertEqual(g.shots,[])
+    def combat_tunnel(self,mode="ascii"):
+        g=Game(42,graphics=mode)
+        g.route.top=[1]*LENGTH;g.route.bottom=[22]*LENGTH
+        g.route.islands={};g.route.water={};g.route.enemies=[]
+        g.y=11
+        return g
+
+    def test_cardinal_shots_stay_in_screen_column(self):
+        for key,dy in (("w",-1),("s",1)):
+            g=self.combat_tunnel()
+            g.step([key])
+            b=g.shots[0];screen_x=b.x-g.mile;start_y=b.y
+            self.assertEqual((b.dx,b.dy),(0,dy))
+            self.assertEqual((g.dx,g.dy),(0,0))
+            for n in range(1,5):
+                g.step()
+                self.assertEqual(b.x-g.mile,screen_x)
+                self.assertEqual(b.y,start_y+n*dy)
+        g=self.combat_tunnel();g.step(["a","8"])
+        self.assertFalse(g.map_open)
+        self.assertEqual(g.dy,-1)
+        self.assertEqual((g.shots[0].dx,g.shots[0].dy),(-1,0))
+        g.step(["v"]);self.assertTrue(g.map_open)
+        g.step(["a"]);self.assertTrue(g.map_open)
+        g.step(["tab"]);self.assertFalse(g.map_open)
+
+    def test_angled_fire_opt_in(self):
+        for key,dy in (("w",-1),("s",1)):
+            g=self.combat_tunnel();g.angled_fire=True
+            g.step([key]);b=g.shots[0]
+            self.assertEqual((b.dx,b.dy),(1,dy))
+            x,y=b.x,b.y
+            g.step();self.assertGreater(b.x,x)
+            self.assertGreater((b.y-y)*dy,0)
+
+    def test_terrain_impacts_and_expiry(self):
+        for direction,wall in (((0,-1),1),((0,1),22)):
+            g=self.combat_tunnel()
+            g.fire(*direction)
+            for _ in range(24):
+                g.advance_bolts()
+                if g.impacts:break
+            self.assertEqual(len(g.impacts),1)
+            self.assertEqual(g.impacts[0].y,wall)
+            self.assertEqual(g.shots,[])
+            self.assertEqual(g.route.top[15],1)
+            self.assertEqual(g.route.bottom[15],22)
+            for _ in range(8):g.age_impacts()
+            self.assertEqual(g.impacts,[])
+        # A shot at an immediately adjacent wall also flashes and consumes a shot.
+        g=self.combat_tunnel();g.y=21
+        g.fire(0,1);self.assertEqual(g.impacts[0].y,22)
+        self.assertEqual(g.shots,[])
+        self.assertGreater(g.next_fire,g.tick)
+        # Hostile fire impacts interior rock without opening it.
+        g=self.combat_tunnel()
+        x=g.wx+12
+        g.route.islands={x:(8,14)}
+        g.shots=[Bolt(x-2,11,1,0,True)]
+        g.advance_bolts()
+        self.assertEqual(len(g.impacts),1)
+        self.assertEqual(g.route.islands[x],(8,14))
+
+    def test_enemy_death_wreck_and_second_shot(self):
+        g=self.combat_tunnel()
+        e=Enemy(g.wx+8,g.y-3,"float",2,g.wx+8)
+        g.route.enemies=[e];salvage=g.salvage
+        g.shots=[Bolt(e.x,e.y+1,0,-1)]
+        g.advance_bolts();self.assertTrue(e.alive);self.assertEqual(e.hp,1)
+        self.assertEqual(g.wrecks,[])
+        g.shots=[Bolt(e.x,e.y+1,0,-1)]
+        g.advance_bolts();self.assertFalse(e.alive)
+        self.assertEqual(g.salvage,salvage+1)
+        self.assertEqual(len(g.wrecks),1)
+        w=g.wrecks[0];y=w.y
+        g.advance_wrecks();g.advance_wrecks()
+        self.assertEqual(w.y,y+1)
+        g.shots=[Bolt(w.x,w.y+1,0,-1)]
+        g.advance_bolts();self.assertEqual(g.wrecks,[])
+        self.assertEqual(g.salvage,salvage+1)
+        self.assertGreaterEqual(len(g.impacts),2)
+
+    def test_wreck_collision_fatal_and_shoot_to_survive(self):
+        g=self.combat_tunnel();g.wrecks=[Wreck(g.wx,g.y-1,age=1)]
+        g.advance_wrecks();self.assertTrue(g.finished)
+        self.assertEqual(g.hull,0)
+        self.assertIn("wreckage",g.reason)
+        g=self.combat_tunnel();g.wrecks=[Wreck(g.wx,g.y-1,age=1)]
+        g.shots=[Bolt(g.wx,g.y,0,-1)]
+        g.advance_bolts();g.advance_wrecks()
+        self.assertFalse(g.finished);self.assertEqual(g.hull,2)
+        self.assertFalse(g.wrecks)
+        g=self.combat_tunnel();g.wrecks=[Wreck(g.wx,g.y-1,age=1)];g.assist=True
+        g.advance_wrecks();self.assertFalse(g.finished)
+
+    def test_wreck_sinks_and_impacts_terrain(self):
+        g=self.combat_tunnel()
+        g.route.water={x:-1 for x in range(LENGTH)}
+        wreck=Wreck(g.wx+10,19);g.wrecks=[wreck]
+        g.advance_wrecks();g.advance_wrecks()
+        self.assertEqual(wreck.y,19)
+        g.advance_wrecks();self.assertEqual(wreck.y,20)
+        for _ in range(6):g.advance_wrecks()
+        self.assertEqual(g.wrecks,[]);self.assertEqual(len(g.impacts),1)
+        self.assertEqual(g.impacts[0].y,22)
+        self.assertFalse(g.finished)
+
+    def test_combat_animation_render_and_pause(self):
+        from graphics import wreck_frame,impact_frame
+        for mode in MODES:
+            g=self.combat_tunnel(mode)
+            g.wrecks=[Wreck(g.wx+9,g.y-2)]
+            g.impacts=[Impact(g.wx+15,g.y+3)]
+            self.assertNotEqual(wreck_frame(mode,0),wreck_frame(mode,2))
+            self.assertNotEqual(impact_frame(mode,0),impact_frame(mode,2))
+            for age in range(8):
+                g.wrecks[0].age=age;g.impacts[0].age=age
+                frame=g.render()
+                self.assertEqual(len(frame.splitlines()),25)
+                self.assertTrue(all(len(row)==80 for row in frame.splitlines()))
+                if mode=="ascii":self.assertTrue(frame.isascii())
+                if mode=="cp437":frame.encode("cp437")
+            g.step(["tab"]);g.step(["w","d"])
+            self.assertEqual(g.wrecks[0].age,7)
+            self.assertEqual(g.impacts[0].age,7)
+            g.step(["tab"])
+            g.step(["p"]);g.step()
+            self.assertEqual(g.wrecks[0].age,7)
+
+    def test_combat_drill_wreck_and_save_isolated(self):
+        g=combat_practice(42,"ascii")
+        self.assertTrue(g.practice and g.combat_drill)
+        # Press W a single time: kill the overhead creature.
+        g.step(["w"])
+        for _ in range(5):
+            g.step()
+            if g.wrecks:break
+        self.assertTrue(g.wrecks)
+        self.assertEqual(g.mile,0)
+        # A second W clears the wreck safely.
+        for _ in range(10):
+            g.step(["w"])
+            if not g.wrecks:break
+        self.assertFalse(g.wrecks)
+        self.assertFalse(g.finished)
+        self.assertIsNone(g.new_checkpoint)
+        self.assertIn("DRILL",g.render())
+        # If the player ignores the falling body, it eventually hits the craft.
+        g=combat_practice(42,"ascii")
+        g.step(["w"])
+        for _ in range(16):
+            g.step()
+            if g.finished:break
+        self.assertTrue(g.finished)
+        self.assertIn("wreckage",g.reason)
+
     def test_enemy_fire(self):
         from graphics import bolt,FRAMES
         for mode in MODES:
@@ -630,7 +786,7 @@ class ClassicTests(unittest.TestCase):
 
     def test_chart_pauses_and_terrain_view(self):
         g=Game(42)
-        g.step(["a"])
+        g.step(["tab"])
         self.assertTrue(g.map_open)
         frozen=g.tick,g.mile,g.y
         g.step(["d","8"])
@@ -687,7 +843,7 @@ class ClassicTests(unittest.TestCase):
                 self.assertEqual(saved.route.opened,{"U"})
                 self.assertEqual(saved.collected_secrets,{"U"})
                 self.assertEqual(saved.upgrades,{"hull"})
-                saved.step(["a"])
+                saved.step(["tab"])
                 saved.step(["down","down","enter"])
                 self.assertEqual(saved.wx,last)
                 self.assertEqual(saved.salvage,g.salvage)

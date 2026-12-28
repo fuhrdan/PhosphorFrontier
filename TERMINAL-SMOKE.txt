@@ -1,0 +1,4 @@
+PASS: uppercase W, visible wreck, second W clears, A does not open chart, V/Tab map.
+PASS: ignoring a falling wreck destroys the ship in normal mode.
+PASS: optional forward-angled W mode produces an actual enemy wreck.
+PASS: actual practice sessions left FRONTIER.DAT untouched.

@@ -22,4 +22,4 @@
 ▔▔▔▔▔▔╲     ╱▔▔▔▔▔▔▔▔▔                                              ▔╲     ╱▔▔▔▔
        ▔▔▔▔▔                                                          ▔▔▔▔▔     
                                                                                 
- 1690m Hull:2/2 Salv:3 ROOSTS Route:U Fork:3000m A:Map                          
+ 1690m Hull:2/2 Salv:3 ROOSTS Route:U Fork:3000m TAB:Map                        

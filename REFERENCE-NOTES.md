@@ -29,3 +29,19 @@ The historical disk programs were not emulated or decompiled for this release.
 The new route tree, spider behavior, and touchdown-only gear are independent
 implementations in Phosphor Frontier; no original game bytes, assets, or
 level geometry are included.
+
+## v0.9.1 phone-video review
+
+The supplied 170-second recording was visually sampled at several points.
+At approximately 15 and 30 seconds, trains of projectiles are visible in
+rising and falling forward directions. Around 73 and 85 seconds, suspended
+enemies are shown dropping into the flight corridor. Around 122 seconds a
+visibly inverted/disrupted enemy body is present below and ahead of the ship.
+The user's gameplay description supplies the second-hit wreck-clearing rule
+and the ground-impact rule; the recording is useful qualitative reference,
+not a frame-exact specification. The new PF effects are independent original
+three-cell debris and short punctuation bursts, with no reference-game data.
+
+Default WASD uses cardinal directions, with a screen-column-stable vertical
+trajectory. An optional forward-angle setting allows a comparison with the
+rising/falling style in the footage. Neither setting controls ship motion.

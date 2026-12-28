@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.9.0 — Native Terminal Edition
+# PHOSPHOR FRONTIER v0.9.1 — Fire & Wreckage
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -35,9 +35,11 @@ symbols. This is a modern terminal program, not a DOS executable.
 Num Lock on: 7/8/9 move up-left/up/up-right, 4/5/6 left/level/right,
 1/2/3 down-left/down/down-right. Arrow keys also set persistent directions.
 The world scrolls automatically, 20% more slowly than v0.5.0.
-Only four keys fire: S backward, D forward, E up-right, C down-right.
+Only WASD fires: W up, S down, A left, D right. These keys never steer.
+Up/down shots stay in their screen column as terrain scrolls.
+Optional --angled-fire fires W/S forward at an angle; A/D remain horizontal.
 Only sentries, sea cruisers, and the final sentinel shoot; all hostile shots use *.
-P pauses; Q/Esc goes back to the title. A or Tab opens the chart (Esc closes the chart).
+P pauses; Q/Esc goes back to the title. V or Tab opens the chart (Esc closes the chart).
 
 The craft starts with two hull points. At one remaining point, descent is forced; steer toward
 a short flat ledge. The two landing legs appear only when touchdown has successfully occurred;
@@ -50,7 +52,7 @@ Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
 is optional and prevents damage. Demo and all practice modes never write checkpoints.
 
-**Save compatibility:** v0.9.0 retains the complete route history even when
+**Save compatibility:** v0.9.1 retains the complete route history even when
 returning to an earlier beacon, plus the explored distance, recorded beacons,
 opened and sighted secret passages, recovered caches, salvage and upgrades.
 v0.8.0 and eligible older saves migrate only if their saved landing coordinates
@@ -59,17 +61,67 @@ landing and prior route choices. Changed terrain can invalidate an old landing;
 the game refuses unsafe saves instead of moving the craft. Copy FRONTIER.DAT
 into the new version folder if you want to try resuming.
 
-## What's new in v0.9.0 — The Lost Passages
+## What's new in v0.9.1 — Fire & Wreckage
+
+### Combat design and implementation
+
+The supplied phone recording shows a scrolling character-cell cavern and
+clearly visible rising/falling streams of shots (for example around 15 and
+30 seconds), with the forward angle visible in the latter. This iteration
+uses the existing original PF terrain, enemies and art, not the reference
+game's assets or level data.
+
+1. **Separate flight and guns:** WASD handles four firing directions only;
+   arrow keys and the number pad continue to steer, and 5 levels the craft.
+   Default W/S bolts move vertically on screen. For comparison, optional
+   `--angled-fire` gives W/S a forward angle. A/D are always horizontal.
+   The chart moved from A to Tab/V, including the service and map screens.
+2. **Enemy destruction:** a lethal hit awards salvage once and converts
+   regular enemies into an animated, tumbling three-cell wreck. Armored
+   targets still require their existing number of hits. The final sentinel
+   retains its existing completion rule.
+3. **Hazardous wreckage:** a wreck falls and can destroy the scout on contact
+   even with a full or reinforced hull. Shoot it once more to break it up,
+   or maneuver around it. Wrecks sink more slowly in flooded passages, and
+   disintegrate on terrain contact. Assist mode remains invulnerable.
+4. **Terrain impacts:** bolts striking floor, roof, or interior rock display
+   a short, expanding and fading character-cell burst. An adjacent blocked
+   muzzle also produces a burst. Normal rock is not carved away, except for
+   the existing marked fissures opened by player fire. The bursts themselves
+   are harmless; only the actual wrecks, enemies and weapons are hazardous.
+5. **Integration and validation:** preserve branch progression, swimming
+   enemies, landing controls, service upgrades, maps, cache recovery and
+   existing saves. Transient wrecks and flashes clear on beacon revisits or
+   loading a checkpoint. New effect glyphs support all three graphics modes.
+
+### Try the new mechanics
+
+```cmd
+PLAY.cmd --seed 42 --practice-combat --palette green
+PLAY.cmd --seed 42 --practice-combat --angled-fire --palette green
+PLAY.cmd --seed 42 --palette green
+```
+
+The combat drill starts in a stationary test chamber and waits for your first
+movement or shot. With default straight fire, press W once to kill the jelly
+above the craft, then fire W again to destroy the falling wreck. Restart the
+drill and try a single shot without following up to see the collision.
+Use S at the floor and W at the roof to see the impact effects; A and D fire
+at lateral targets. The chamber does not scroll; the real expedition still
+does. Practice does not write saves. `PREVIEW-COMBAT.txt` contains genuine
+terminal frames captured from the drill at consecutive stages.
+
+## v0.9.0 features retained — The Lost Passages
 
 ### Expedition chart
 
-Press **A or Tab**, from flight or the landing service panel, to open the
+Press **V or Tab**, from flight or the landing service panel, to open the
 expedition chart. Flight and service time stop while it is open. The overview
 shows high-water survey progress, position, the five committed route choices,
 discovered fissures, opened tunnels, recovered caches and landing beacons.
 Press **L** to switch to the actual terrain survey, with deployed contour
 geometry, beacons, water and discovered hidden passages. Left/Right browses
-surveyed 1,500m sectors. Uncharted terrain is hidden. Press A, Tab or Esc to close.
+surveyed 1,500m sectors. Uncharted terrain is hidden. Press V, Tab or Esc to close.
 
 ### Secret connecting passages
 
@@ -78,8 +130,8 @@ The fifth sector retains the original final sentinel approach. The upper
 routes have sealed ceiling fissures; lower routes have sealed underwater
 trenches. Look for the **:** markers on the rock contour and the HUD prompt.
 
-- E fires diagonally upward into a ceiling fissure.
-- C fires diagonally downward into a trench fissure.
+- W fires upward into a ceiling fissure.
+- S fires downward into a trench fissure.
 - After opening the rock, steer into the hidden lane and level out. The main
   corridor remains passable if you prefer to continue without exploring.
 - The $ cache is an actual pickup. Fly directly through its row to collect
@@ -110,8 +162,8 @@ PLAY.cmd --seed 42 --chart-preview
 PLAY.cmd --seed 42 --terrain-preview
 ```
 
-The secret practice starts just before a sealed passage. Press E or C
-repeatedly while keeping the ship level until the wall opens, then steer
+The secret practice starts just before a sealed passage. Press W or S
+repeatedly while keeping the ship level and passing underneath/above the marked fissure until the wall opens, then steer
 into the upper or lower side lane. Add --assist if desired.
 Chart practice starts at a serviced beacon with an example surveyed route,
 including a discovered cache and three recorded beacons; it is not your
@@ -304,7 +356,13 @@ checkpoint persistence. v0.9.0 additionally tests live steering and firing
 through both secret passages, all 32 branch histories with opened side tunnels
 and cache collection, map freeze and terrain views, legacy checkpoint
 migration, and persistent beacon revisits.
-This release passed automated simulation, terminal snapshots and interactive
-Linux pseudo-terminal smoke tests for chart navigation, beacon revisits,
-and opening both fissure types through actual terminal firing input.
+v0.9.1 adds tests for straight and angled firing, chart key separation,
+adjacent and normal-distance impacts, hostile impacts, wreck animation,
+fatal debris collision, second-shot survival, submerged sinking, pause
+behavior, all three graphics modes, and the isolated combat drill.
+See TEST-RESULTS.txt for the actual full regression output.
+The separate POSIX smoke script (python smoke_terminal.py) verified real
+terminal W input, second-hit clearing, fatal wreck contact, V/Tab chart
+controls, optional angled fire, and unchanged save files. Its result is in
+TERMINAL-SMOKE.txt.
 Windows interactive play has not yet been tested in this environment.

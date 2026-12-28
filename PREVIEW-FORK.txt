@@ -22,4 +22,4 @@
                        ╱▔▔▔▔▔╲        ╱▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔╲     ╱▔▔▔▔▔▔▔▔▔▔▔╲  
 ▔▔▔▔▔▔▔▔▔▔▔▔╲       ╱▔▔       ▔▔▔▔▔▔▔▔                      ▔▔▔▔▔             ▔▔
              ▔▔▔▔▔▔▔                                                            
- 1425m SPLIT 1500m: UP / DOWN, 5 level Route:- A:Map                            
+ 1425m SPLIT 1500m: UP / DOWN, 5 level Route:- TAB:Map                          

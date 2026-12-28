@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from terminal import Terminal, PALETTES
-from graphics import art, sprite, occupied, surface, bolt, MODES, landing_gear
+from graphics import art, sprite, occupied, surface, bolt, MODES, landing_gear, wreck_frame, impact_frame
 from service import UPGRADES, UPGRADE_KEYS, START_SALVAGE, panel
 from exploration import prepare_secrets, open_secret, chart, CACHE_SALVAGE, meters
 from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END, METERS_PER_COLUMN, START_X, FORKS, UPPER_MAX, LOWER_MIN, branch_seed, FORK_SHARED, FORK_MERGE, FORK_TRANSITION
@@ -29,7 +29,9 @@ DIRS={"7":(-1,-1),"8":(0,-1),"9":(1,-1),
       "4":(-1,0),"5":(0,0),"6":(1,0),
       "1":(-1,1),"2":(0,1),"3":(1,1),
       "up":(0,-1),"down":(0,1),"left":(-1,0),"right":(1,0)}
-GUNS={"s":(-1,0),"d":(1,0),"e":(1,-1),"c":(1,1)}
+GUNS={"w":(0,-1),"s":(0,1),"d":(1,0),"a":(-1,0)}
+CHART_KEYS={"tab","v"}
+ANGLED_GUNS={**GUNS,"w":(1,-1),"s":(1,1)}
 SHOOT_PERIOD={"gun":42,"sentinel":22,"cruiser":65}
 AQUATIC={"fish","eel","turtle","cutter","cruiser"}
 
@@ -59,6 +61,22 @@ class Bolt:
     dy: int
     enemy: bool=False
     ttl: int=90
+
+@dataclass
+class Wreck:
+    x: int
+    y: int
+    age: int=0
+
+    def cells(self,mode):
+        row=wreck_frame(mode,self.age)
+        return {(self.x+i-len(row)//2,self.y) for i,ch in enumerate(row) if ch!=" "}
+
+@dataclass
+class Impact:
+    x: int
+    y: int
+    age: int=0
 
 class Route:
     def __init__(self,seed,choices=(),opened=()):
@@ -240,6 +258,8 @@ class Game:
         self.repair=0
         self.cooldown=0
         self.shots=[]
+        self.wrecks=[]
+        self.impacts=[]
         self.next_fire=0
         self.pause=False
         self.finished=False
@@ -248,6 +268,9 @@ class Game:
         self.quit=False
         self.new_checkpoint=None
         self.practice=False
+        self.combat_drill=False
+        self.drill_started=False
+        self.angled_fire=False
         if checkpoint:
             self.mile=clip(int(checkpoint["mile"]),0,LENGTH-W)
             self.x=clip(int(checkpoint["x"]),7,60)
@@ -337,6 +360,8 @@ class Game:
         self.y=self.route.landing_y(target)
         self.dx=self.dy=0
         self.shots=[]
+        self.wrecks=[]
+        self.impacts=[]
         self.cooldown=0
         self.menu_open=False
         self.map_open=False
@@ -396,17 +421,37 @@ class Game:
         self.record_survey()
 
     def fire(self,dx,dy):
-        if (dx,dy) not in GUNS.values() or self.tick<self.next_fire or self.landed: return
+        if (dx,dy) not in (ANGLED_GUNS if self.angled_fire else GUNS).values() or self.tick<self.next_fire or self.landed: return
         x=self.wx+((SHIP_HALF+1)*dx if dx else 0)
         y=self.y+(SHIP_HEIGHT if dy>0 else -1 if dy<0 else 0)
+        self.next_fire=self.tick+(2 if "weapons" in self.upgrades else 3)
         if self.route.clear(x,y):
             self.shots.append(Bolt(x-dx,y-dy,dx,dy))
-            self.next_fire=self.tick+(2 if "weapons" in self.upgrades else 3)
+        else:
+            self.terrain_impact(x,y,False)
+
+    def terrain_impact(self,x,y,hostile):
+        # Only a marked fissure opens. Ordinary rock remains intact.
+        self.add_impact(x,y)
+        if not hostile:
+            key=self.route.crack_at(x,y)
+            if key is not None and self.route.unlock(key):
+                self.sighted_secrets.add(key)
+                self.notice="SECRET PASSAGE OPEN - enter the hidden tunnel"
+                self.notice_ticks=90
+
+    def add_impact(self,x,y):
+        if self.mile<=x<self.mile+W and 0<=y<H:
+            self.impacts.append(Impact(x,y))
+
+    def age_impacts(self):
+        for effect in self.impacts:effect.age+=1
+        self.impacts=[effect for effect in self.impacts if effect.age<8 and effect.x>=self.mile-2]
 
     def step(self,keys=()):
         if self.map_open:
             if "q" in keys:self.quit=True;return
-            if any(k in ("a","tab","esc") for k in keys):self.map_open=False;return
+            if any(k in CHART_KEYS or k=="esc" for k in keys):self.map_open=False;return
             for k in keys:
                 if k=="l":
                     self.chart_page="terrain" if self.chart_page=="overview" else "overview"
@@ -418,7 +463,7 @@ class Game:
                 elif k in ("down","j"):self.chart_index=min(max(0,len(self.stations)-1),self.chart_index+1)
                 elif k=="enter":self.revisit();return
             return
-        if any(k in ("a","tab") for k in keys):
+        if any(k in CHART_KEYS for k in keys):
             self.record_survey();self.open_chart();return
         # Landed service controls are separate from flight movement keys.
         for k in keys:
@@ -430,6 +475,9 @@ class Game:
                 return
             if k=="p" and not self.menu_open:self.pause=not self.pause
         if self.pause or self.finished:return
+        if self.combat_drill and not self.drill_started:
+            if not any(k in GUNS or k in DIRS for k in keys):return
+            self.drill_started=True
         self.tick+=1
         self.notice_ticks=max(0,self.notice_ticks-1)
         self.cooldown=max(0,self.cooldown-1)
@@ -451,15 +499,17 @@ class Game:
                         self.finish_service()
                 return
         else:
+            self.age_impacts()
             for k in keys:
                 if k in DIRS:
                     self.dx,self.dy=DIRS[k]
-                elif k in GUNS:self.fire(*GUNS[k])
+                elif k in GUNS:self.fire(*(ANGLED_GUNS if self.angled_fire else GUNS)[k])
         # Stop at the exact fork gate only if the pilot has not aligned with
         # a lane. Vertical steering remains active; no menu or teleport.
         gate=FORKS[len(self.choices)] if len(self.choices)<len(FORKS) else None
+        previous_mile=self.mile
         drag=self.submerged and "drive" not in self.upgrades and self.tick%5==0
-        if self.mile<LENGTH-W and (gate is None or self.wx<gate) and not drag:
+        if not self.combat_drill and self.mile<LENGTH-W and (gate is None or self.wx<gate) and not drag:
             self.mile+=1
         if self.tick%2==0:
             self.x=clip(self.x+self.dx,7,60)
@@ -490,7 +540,8 @@ class Game:
         self.record_survey()
         self.collect_cache()
         self.advance_enemies()
-        self.advance_bolts()
+        self.advance_bolts(self.mile-previous_mile)
+        self.advance_wrecks()
 
     def select_branch(self,choice):
         gate=FORKS[len(self.choices)]
@@ -500,6 +551,7 @@ class Game:
         # Preserve all previously encountered enemies and their state.
         self.route.enemies=[e for e in old.enemies if e.born<gate-36]+[e for e in self.route.enemies if e.born>=gate-36]
         self.shots=[b for b in self.shots if b.x<gate or self.route.clear(b.x,b.y)]
+        self.wrecks=[w for w in self.wrecks if all(self.route.clear(x,y) for x,y in w.cells(self.graphics))]
 
     def enemy_cells(self,e):
         return {(e.x+dx,e.y+dy) for dx,dy in occupied(e.kind,self.graphics,0 if e.kind=="crawler" and e.spider_state=="hanging" else self.tick,0 if e.kind=="crawler" and e.spider_state=="hanging" else e.phase)}
@@ -598,42 +650,75 @@ class Game:
                 if e.kind=="gun" and self.y<e.y:dx,dy=(-1,-1)
                 self.shots.append(Bolt(e.x-len(rows[0])//2,y,dx,dy,True))
 
-    def advance_bolts(self):
+    def advance_bolts(self,scroll=0):
         live=[]
         for b in self.shots:
             b.ttl-=1
             hit=False
+            # Cardinal player shots travel straight vertically on the screen
+            # while the cave scrolls. Horizontal shots retain existing speed.
+            if not b.enemy and b.dx==0:b.x+=scroll
             speed=2 if b.dx and not b.enemy and ("weapons" in self.upgrades or not self.route.immersed(b.x,b.y)) else 1
             for _ in range(speed):
                 b.x+=b.dx;b.y+=b.dy
                 if not self.mile<=b.x<self.mile+W:
                     hit=True;break
                 if not self.route.clear(b.x,b.y):
-                    if not b.enemy:
-                        key=self.route.crack_at(b.x,b.y)
-                        if key is not None and self.route.unlock(key):
-                            self.sighted_secrets.add(key)
-                            self.notice="SECRET PASSAGE OPEN - enter the hidden tunnel"
-                            self.notice_ticks=90
+                    self.terrain_impact(b.x,b.y,b.enemy)
                     hit=True;break
                 if b.enemy:
                     if (b.x,b.y) in self.ship_cells():
                         self.damage("Your craft was hit by enemy fire.")
                         hit=True;break
                 else:
+                    # A second hit shatters the wreck, not the already-dead
+                    # enemy. No second salvage reward can be earned.
+                    wreck=next((w for w in self.wrecks if (b.x,b.y) in w.cells(self.graphics)),None)
+                    if wreck is not None:
+                        self.wrecks.remove(wreck)
+                        self.add_impact(b.x,b.y)
+                        hit=True;break
                     for e in self.route.enemies:
                         if e.alive and abs(e.x-b.x)<=len(SPRITES[e.kind][0])//2 and e.y<=b.y<e.y+len(SPRITES[e.kind]) and (b.x,b.y) in self.enemy_cells(e):
                             e.hp-=1;hit=True
                             if e.hp<=0:
                                 e.alive=False
                                 self.award_enemy(e)
+                                self.add_impact(b.x,b.y)
                                 if e.kind=="sentinel":
                                     self.finished=self.win=True
                                     self.reason="The expedition is complete."
+                                else:
+                                    self.wrecks.append(Wreck(e.x,e.y))
                             break
                     if hit:break
             if not hit and b.ttl>0:live.append(b)
         self.shots=live
+
+    def advance_wrecks(self):
+        # Debris is a physical hazard, independent of the harmless flash.
+        # It falls through air and sinks more slowly in water.
+        survivors=[]
+        for wreck in self.wrecks:
+            if wreck.x<self.mile-2 or wreck.x>=self.mile+W+2:continue
+            wreck.age+=1
+            cadence=3 if self.route.immersed(wreck.x,wreck.y) else 2
+            # Check the current cells before moving to prevent phase skips.
+            if wreck.cells(self.graphics)&self.ship_cells():
+                self.damage("Falling wreckage destroyed your craft.",fatal=True)
+                self.add_impact(wreck.x,wreck.y)
+                continue
+            if wreck.age%cadence==0:wreck.y+=1
+            blocked=next(((x,y) for x,y in sorted(wreck.cells(self.graphics)) if not self.route.clear(x,y)),None)
+            if blocked is not None:
+                self.add_impact(*blocked)
+                continue
+            if wreck.cells(self.graphics)&self.ship_cells():
+                self.damage("Falling wreckage destroyed your craft.",fatal=True)
+                self.add_impact(wreck.x,wreck.y)
+                continue
+            survivors.append(wreck)
+        self.wrecks=survivors
 
     def render(self):
         if self.map_open:return chart(self)
@@ -693,6 +778,17 @@ class Game:
                         if self.route.clear(e.x,y):paint(e.x-self.mile,y,"|" if self.graphics=="ascii" else "│")
                 for j,r in enumerate(self.enemy_frame(e)):
                     paint(e.x-self.mile-len(r)//2,e.y+j,r)
+        for impact in self.impacts:
+            rows=impact_frame(self.graphics,impact.age)
+            for j,row in enumerate(rows):
+                y=impact.y+j-len(rows)//2
+                for i,ch in enumerate(row):
+                    x=impact.x+i-len(row)//2
+                    if ch!=" " and ((x,y)==(impact.x,impact.y) or self.route.clear(x,y)):
+                        paint(x-self.mile,y,ch)
+        for wreck in self.wrecks:
+            row=wreck_frame(self.graphics,wreck.age)
+            paint(wreck.x-self.mile-len(row)//2,wreck.y,row)
         for b in self.shots:
             paint(b.x-self.mile,b.y,bolt(self.graphics,b.enemy,b.dx,b.dy))
         for j,r in enumerate(self.craft()):
@@ -725,7 +821,10 @@ class Game:
             elif nearby:
                 status=f"{meters:5d}m {environment} FISSURE {'ABOVE' if nearby.upper else 'BELOW'} - shoot {nearby.shot}  Salv:{self.salvage}"
         if self.practice and not self.landed:status="PRACTICE | "+status
-        status=status[:73].rstrip()+" A:Map"
+        if self.combat_drill and not self.landed and not self.finished:
+            status=f"DRILL WASD:fire  5:level  Wrecks:{len(self.wrecks)}  Hull:{hull}  {'ANGLED' if self.angled_fire else 'STRAIGHT'}"
+            if not self.drill_started:status="DRILL Press W to start; shoot the falling wreck again! Q:Exit"
+        status=status[:72].rstrip()+" TAB:Map"
         if self.pause:status="Paused. Press P to resume."
         if self.finished:status=self.reason+"  Press ENTER."
         return "\n".join(["".join(row) for row in grid]+[status[:80].ljust(80)])
@@ -786,14 +885,14 @@ def intro(seed,checkpoint,graphics="unicode"):
     rows={4:"P H O S P H O R   F R O N T I E R",
           6:art(graphics)["ship"][0],
           
-          8:"A journey through the forbidden deep.  v0.9.0",
+          8:"A journey through the forbidden deep.  v0.9.1",
           10:"7 8 9       Keypad sets the flight direction.",
           11:"4 5 6       5 levels out; arrows also work.",
-          12:"1 2 3       S fires backward; D fires forward.",
-          14:"E fires up-right; C fires down-right. Enemy shots: *",
+          12:"1 2 3       WASD fires; W up, S down, A left, D right.",
+          14:"Shoot falling wrecks again before they strike your craft.",
           16:"One hit damages your craft. Descend onto a flat ledge to repair.",
           17:"M opens service after landing; T takes off. P pauses; ESC exits.",
-          18:"Every 1500m choose a tunnel. A/TAB opens the expedition chart.",
+          18:"Every 1500m choose a tunnel. TAB/V opens the expedition chart.",
           20:"Press ENTER to begin the expedition.",
           23:f"Route seed: {seed}  |  N: new seed  |  Q: quit"}
     if checkpoint:
@@ -801,7 +900,7 @@ def intro(seed,checkpoint,graphics="unicode"):
     return centered(rows)
 
 def demo_keys(game):
-    if game.map_open:return ["a"]
+    if game.map_open:return ["tab"]
     if game.landed:return ["m"] if game.menu_open else ["t"] if game.repaired else []
     if len(game.choices)<len(FORKS):
         gate=FORKS[len(game.choices)]
@@ -857,6 +956,22 @@ def secret_practice(seed=42,side="U",graphics="unicode",assist=False):
     g.record_survey()
     return g
 
+def combat_practice(seed=42,graphics="unicode",assist=False,angled=False):
+    """A stationary practice chamber with real enemies and effects; no saves."""
+    g=Game(seed,assist,graphics=graphics)
+    g.practice=g.combat_drill=True
+    g.angled_fire=angled
+    g.x=30;g.y=11
+    g.route.top=[1]*LENGTH;g.route.bottom=[22]*LENGTH
+    g.route.islands={};g.route.water={}
+    g.route.enemies=[
+        Enemy(g.wx+(6 if angled else 0),g.y-4,"float",1,g.wx,0),
+        Enemy(g.wx-11,g.y,"bat",1,g.wx-11,1),
+        Enemy(g.wx+14,g.y,"float",1,g.wx+14,2),
+        Enemy(g.wx,g.y+5,"turtle",1,g.wx,3),
+    ]
+    return g
+
 def chart_preview(seed=42,graphics="unicode"):
     # A representative chart of an example expedition, not the user's save.
     g=Game(seed,graphics=graphics)
@@ -877,9 +992,11 @@ def main():
     p.add_argument("--assist",action="store_true")
     p.add_argument("--demo",action="store_true")
     p.add_argument("--auto-menu",action="store_true",help="automatically show field service on touchdown")
+    p.add_argument("--angled-fire",action="store_true",help="optional forward-angled W/S shots; A/D remain horizontal")
     mode=p.add_mutually_exclusive_group()
     mode.add_argument("--snapshot",type=int,metavar="COLUMN",help="render a view at the given scroll column")
     mode.add_argument("--practice-fork",type=int,choices=range(1,len(FORKS)+1),metavar="N",help="start 100m before junction N (1-5), never writes saves")
+    mode.add_argument("--practice-combat",action="store_true",help="stationary chamber for shots, impacts and wrecks (no saves)")
     mode.add_argument("--practice-service",action="store_true",help="start at a landing ledge (no save writes)")
     mode.add_argument("--practice-secret",type=str.upper,choices=("U","D"),help="practice a sealed side tunnel without save writes")
     mode.add_argument("--practice-chart",action="store_true",help="try the chart and beacon revisits with sample progress, without saves")
@@ -923,13 +1040,15 @@ def main():
     if size.columns<80 or size.lines<25:
         print("Set your terminal to at least 80 columns by 25 rows.")
         return 1
-    practice_mode=args.practice_fork is not None or args.practice_service or args.practice_secret is not None or args.practice_chart
+    practice_mode=args.practice_fork is not None or args.practice_service or args.practice_secret is not None or args.practice_chart or args.practice_combat
     try:
         with Terminal(args.palette) as term:
             while True:
                 cp=read_checkpoint() if not practice_mode else None
                 if args.practice_fork is not None:
                     g=practice_game(seed,args.practice_fork,practice_choices,args.graphics,args.assist or args.demo)
+                elif args.practice_combat:
+                    g=combat_practice(seed,args.graphics,args.assist,args.angled_fire)
                 elif args.practice_chart:
                     g=chart_preview(seed,args.graphics)
                 elif args.practice_secret is not None:
@@ -951,6 +1070,7 @@ def main():
                             seed=cp["seed"];g=Game(seed,args.assist,cp,args.graphics,auto_menu=args.auto_menu);break
                         time.sleep(.06)
                 g.auto_menu=args.auto_menu
+                g.angled_fire=args.angled_fire
                 while not g.quit:
                     start=time.monotonic()
                     keys=term.keys()

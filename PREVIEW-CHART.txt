@@ -22,4 +22,4 @@
   Chart and discoveries are saved at serviced landings.                         
   PRACTICE - no real save changes.                                              
 --------------------------------------------------------------------------------
-            [A / TAB / ESC] CLOSE    [L] TERRAIN    [ENTER] REVISIT             
+            [V / TAB / ESC] CLOSE    [L] TERRAIN    [ENTER] REVISIT             
