@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.9.2 — Curved Fire
+# PHOSPHOR FRONTIER v0.9.3 — Curved Fire & Adjustable Speed
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -30,6 +30,28 @@ These are all printed as regular text and require no font installation.
 Graphics rendering varies with the console font, particularly geometric
 symbols. This is a modern terminal program, not a DOS executable.
 
+## Game speed (optional)
+
+Use `-speed PERCENT` with a whole number from 1 through 400. The default
+is 100 (unchanged normal speed). For example:
+
+```cmd
+PLAY.cmd -speed 50
+PLAY.cmd -speed 100
+PLAY.cmd -speed 200
+PLAY.cmd -speed 400
+PLAY.cmd --practice-shots --palette green -speed 25
+```
+
+50 means half speed; 200 means double speed. 1 means 1% speed (roughly
+11.9 seconds per simulation tick). The speed affects the full gameplay
+clock, including scrolling, movement, firing, enemies, wreckage, explosions,
+and repair timing. Physics and route generation are unchanged. Quit, pause,
+and chart controls are polled separately so they remain responsive, even at
+very low speeds. The `--speed` spelling is accepted too. The selected speed
+is a launch-time setting and is not written into saved games. Actual maximum
+speed can be limited by the terminal's rendering performance.
+
 ## Controls
 
 Num Lock on: 7/8/9 move up-left/up/up-right, 4/5/6 left/level/right,
@@ -53,7 +75,7 @@ Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
 is optional and prevents damage. Demo and all practice modes never write checkpoints.
 
-**Save compatibility:** v0.9.2 retains the complete route history even when
+**Save compatibility:** v0.9.3 retains the complete route history even when
 returning to an earlier beacon, plus the explored distance, recorded beacons,
 opened and sighted secret passages, recovered caches, salvage and upgrades.
 v0.8.0 and eligible older saves migrate only if their saved landing coordinates
@@ -384,9 +406,11 @@ curves, submerged firing, non-colliding traces, chart key separation,
 adjacent and normal-distance impacts, hostile impacts, wreck animation,
 fatal debris collision, second-shot survival, submerged sinking, pause
 behavior, all three graphics modes, and the isolated combat drill.
+v0.9.3 adds range, default, tick interval and actual command-line parsing tests.
 See TEST-RESULTS.txt for the actual full regression output.
 The separate POSIX smoke script (python smoke_terminal.py) verified real
 terminal W/S input, second-hit clearing, V/Tab chart controls, the empty
-trajectory chamber, and unchanged save files. Its result is in
+trajectory chamber, measured timing at 50%, 100%, 200% and 400%,
+responsive pause/quit at 1%, and unchanged save files. Its result is in
 TERMINAL-SMOKE.txt.
 Windows interactive play has not yet been tested in this environment.

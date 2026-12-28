@@ -17,6 +17,9 @@ from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END, METERS_P
 
 W, H = 80, 24
 TICK = .095 / .8  # 20% fewer game ticks per second than v0.5.0
+DEFAULT_SPEED = 100
+MIN_SPEED = 1
+MAX_SPEED = 400
 SAVE = Path(__file__).with_name("FRONTIER.DAT")
 SPRITES = art()
 SHIP = SPRITES["ship"]
@@ -35,6 +38,36 @@ SHOOT_PERIOD={"gun":42,"sentinel":22,"cruiser":65}
 AQUATIC={"fish","eel","turtle","cutter","cruiser"}
 
 def clip(n,lo,hi): return max(lo,min(hi,n))
+
+def speed_percent(value):
+    """Argparse type: accept only whole-number percentages from 1 to 400."""
+    try:
+        percent=int(value)
+    except (TypeError,ValueError):
+        raise argparse.ArgumentTypeError("speed must be a whole number from 1 to 400") from None
+    if not MIN_SPEED<=percent<=MAX_SPEED:
+        raise argparse.ArgumentTypeError("speed must be a whole number from 1 to 400")
+    return percent
+
+def tick_interval(percent=DEFAULT_SPEED):
+    """Wall-clock interval; one simulation tick always has the same physics."""
+    return TICK * DEFAULT_SPEED / percent
+
+def wait_for_tick(term,game,deadline):
+    """Collect input while waiting, without advancing the simulation.
+
+    At 1% speed a game tick lasts almost 12 seconds, so polling separately
+    keeps quit, pause, chart navigation and idle screens responsive.
+    """
+    pending=[]
+    while True:
+        pending.extend(term.keys())
+        idle=game.map_open or game.pause or game.finished or (game.combat_drill and not game.drill_started)
+        if pending and (idle or any(k in CHART_KEYS or k in ("q","esc","p") for k in pending)):
+            return pending
+        remaining=deadline-time.monotonic()
+        if remaining<=0:return pending
+        time.sleep(min(.025,remaining))
 
 @dataclass
 class Enemy:
@@ -906,7 +939,7 @@ def intro(seed,checkpoint,graphics="unicode"):
     rows={4:"P H O S P H O R   F R O N T I E R",
           6:art(graphics)["ship"][0],
           
-          8:"A journey through the forbidden deep.  v0.9.2",
+          8:"A journey through the forbidden deep.  v0.9.3",
           10:"7 8 9       Keypad sets the flight direction.",
           11:"4 5 6       5 levels out; arrows also work.",
           12:"1 2 3       W/S curve up/down; A/D fire left/right.",
@@ -1007,6 +1040,8 @@ def chart_preview(seed=42,graphics="unicode"):
 def main():
     p=argparse.ArgumentParser(description="Phosphor Frontier - classic character terminal build.")
     p.add_argument("--seed",type=int)
+    p.add_argument("-speed","--speed",type=speed_percent,default=DEFAULT_SPEED,
+                   metavar="PERCENT",help="game speed: 1-400 percent (default 100)")
     p.add_argument("--palette",choices=PALETTES,default="default")
     p.add_argument("--graphics",choices=MODES,default="unicode",help="unicode: stock geometric glyphs; cp437: DOS glyphs; ascii: 7-bit fallback")
     p.add_argument("--assist",action="store_true")
@@ -1026,6 +1061,7 @@ def main():
     mode.add_argument("--service-preview",action="store_true",help="print a real field-service panel")
     p.add_argument("--route",type=str.upper,default="",help="U/D history for snapshot or practice mode")
     args=p.parse_args()
+    frame_interval=tick_interval(args.speed)
     if args.graphics!="ascii" and hasattr(sys.stdout,"reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     seed=args.seed if args.seed is not None else random.SystemRandom().randrange(1,10**9)
@@ -1092,9 +1128,10 @@ def main():
                             seed=cp["seed"];g=Game(seed,args.assist,cp,args.graphics,auto_menu=args.auto_menu);break
                         time.sleep(.06)
                 g.auto_menu=args.auto_menu
+                pending=[]
                 while not g.quit:
                     start=time.monotonic()
-                    keys=term.keys()
+                    keys=pending+term.keys()
                     if g.finished and "enter" in keys:break
                     if args.demo and not g.finished:keys+=demo_keys(g)
                     g.step(keys)
@@ -1102,7 +1139,8 @@ def main():
                         if not args.demo and not g.practice:write_checkpoint(g.new_checkpoint)
                         g.new_checkpoint=None
                     term.show(g.render())
-                    time.sleep(max(0,TICK-(time.monotonic()-start)))
+                    if not g.quit:
+                        pending=wait_for_tick(term,g,start+frame_interval)
                 if args.demo or practice_mode:return
     except (RuntimeError,OSError) as exc:
         print(exc,file=sys.stderr);return 1

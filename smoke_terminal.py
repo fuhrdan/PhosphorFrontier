@@ -10,6 +10,7 @@ import sys
 import termios
 import time
 from pathlib import Path
+from frontier import tick_interval
 
 class Session:
     def __init__(self,*args):
@@ -43,6 +44,41 @@ class Session:
             except subprocess.TimeoutExpired:self.proc.kill();self.proc.wait()
         os.close(self.master)
         assert self.proc.returncode==0, self.proc.returncode
+
+def speed_smoke():
+    results={}
+    for percent in (50,100,200,400):
+        s=Session("--practice-shots","-speed",str(percent))
+        try:
+            s.wait(b"DRILL W:curve up")
+            s.send(b"w")
+            s.wait(b"=+O=>.-")
+            start=time.monotonic()
+            s.wait(b"\x1b[8;1H"+b" "*42+b"/")
+            elapsed=time.monotonic()-start
+            expected=4*tick_interval(percent)
+            assert abs(elapsed-expected)<max(.075,expected*.25),(percent,elapsed,expected)
+            results[percent]=elapsed
+            print(f"PASS: {percent}% actual 4-tick projectile interval {elapsed:.3f}s (target {expected:.3f}s).")
+        finally:s.close()
+    assert results[50]>results[100]>results[200]>results[400],results
+    s=Session("--practice-shots","-speed","1")
+    try:
+        s.wait(b"DRILL W:curve up")
+        # Idle mode starts immediately. During the long first tick, pause
+        # and quit still respond without waiting almost twelve seconds.
+        start=time.monotonic()
+        s.send(b"w")
+        s.wait(b"=+O=>.-",timeout=1)
+        assert time.monotonic()-start<1
+        s.send(b"p")
+        s.wait(b"Paused. Press P to resume.",timeout=1)
+        start=time.monotonic()
+        s.send(b"q")
+        s.proc.wait(timeout=1)
+        assert time.monotonic()-start<1
+        print("PASS: 1% speed starts the drill, pauses, and quits responsively.")
+    finally:s.close()
 
 def main():
     save=Path("FRONTIER.DAT")
@@ -83,6 +119,7 @@ def main():
         s.wait(b"\x1b[16;1H"+b" "*42+bytes([92]))
         print("PASS: actual terminal rows show a horizontal launch followed by rising and diving arcs.")
     finally:s.close()
+    speed_smoke()
     after=save.read_bytes() if save.exists() else None
     assert before==after
     print("PASS: actual practice sessions left FRONTIER.DAT untouched.")

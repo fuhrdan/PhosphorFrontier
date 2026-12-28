@@ -1,5 +1,6 @@
 import unittest
 import tempfile
+import subprocess
 from unittest.mock import patch
 from frontier import *
 
@@ -109,6 +110,32 @@ class ClassicTests(unittest.TestCase):
         self.assertEqual(g.hull,2)
     def test_speed(self):
         self.assertAlmostEqual(1/TICK, .8/.095)
+    def test_speed_percentage_intervals(self):
+        self.assertEqual(DEFAULT_SPEED,100)
+        for percent,multiplier in ((1,100),(25,4),(50,2),(100,1),(200,.5),(400,.25)):
+            self.assertEqual(speed_percent(str(percent)),percent)
+            self.assertAlmostEqual(tick_interval(percent),TICK*multiplier)
+        self.assertAlmostEqual(tick_interval(),TICK)
+        for value in ("0","401","-5","1.5","abc"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                speed_percent(value)
+
+    def test_speed_command_line(self):
+        cmd=[sys.executable,str(Path(__file__).with_name("frontier.py")),
+             "--seed","42","--graphics","ascii","--snapshot","0"]
+        baseline=subprocess.run(cmd,capture_output=True,check=True).stdout
+        for flag,value in (("-speed","1"),("-speed","50"),("-speed","100"),
+                           ("-speed","400"),("--speed","200")):
+            result=subprocess.run(cmd+[flag,value],capture_output=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(result.stdout,baseline)
+        for value in ("0","401","-1","1.5","abc"):
+            result=subprocess.run(cmd+["-speed",value],capture_output=True)
+            self.assertEqual(result.returncode,2)
+            self.assertIn(b"whole number from 1 to 400",result.stderr)
+        result=subprocess.run(cmd+["-speed"],capture_output=True)
+        self.assertEqual(result.returncode,2)
+
     def test_four_shot_keys(self):
         self.assertEqual(GUNS, {"w":(1,-1),"s":(1,1),"d":(1,0),"a":(-1,0)})
         for key,direction in GUNS.items():

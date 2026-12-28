@@ -42,6 +42,8 @@ test_service_menu_and_purchase (test_frontier.ClassicTests.test_service_menu_and
 test_service_struts_and_damage (test_frontier.ClassicTests.test_service_struts_and_damage) ... ok
 test_short_shelf (test_frontier.ClassicTests.test_short_shelf) ... ok
 test_speed (test_frontier.ClassicTests.test_speed) ... ok
+test_speed_command_line (test_frontier.ClassicTests.test_speed_command_line) ... ok
+test_speed_percentage_intervals (test_frontier.ClassicTests.test_speed_percentage_intervals) ... ok
 test_spider_drops_and_thread (test_frontier.ClassicTests.test_spider_drops_and_thread) ... ok
 test_spider_lifecycle (test_frontier.ClassicTests.test_spider_lifecycle) ... ok
 test_stock_glyphs (test_frontier.ClassicTests.test_stock_glyphs) ... ok
@@ -52,6 +54,6 @@ test_wreck_collision_fatal_and_shoot_to_survive (test_frontier.ClassicTests.test
 test_wreck_sinks_and_impacts_terrain (test_frontier.ClassicTests.test_wreck_sinks_and_impacts_terrain) ... ok
 
 ----------------------------------------------------------------------
-Ran 52 tests in 23.022s
+Ran 54 tests in 23.949s
 
 OK
