@@ -29,6 +29,7 @@ test_landing_gear (test_frontier.ClassicTests.test_landing_gear) ... ok
 test_mixed_route (test_frontier.ClassicTests.test_mixed_route) ... ok
 test_open_approach (test_frontier.ClassicTests.test_open_approach) ... ok
 test_open_secret_paths_all_histories (test_frontier.ClassicTests.test_open_secret_paths_all_histories) ... ok
+test_opening_checkpoint_migration (test_frontier.ClassicTests.test_opening_checkpoint_migration) ... ok
 test_persistent_direction (test_frontier.ClassicTests.test_persistent_direction) ... ok
 test_practice_mode (test_frontier.ClassicTests.test_practice_mode) ... ok
 test_previous_branch_checkpoint (test_frontier.ClassicTests.test_previous_branch_checkpoint) ... ok
@@ -50,10 +51,11 @@ test_stock_glyphs (test_frontier.ClassicTests.test_stock_glyphs) ... ok
 test_submerged_service_and_scanner (test_frontier.ClassicTests.test_submerged_service_and_scanner) ... ok
 test_terrain_impacts_and_expiry (test_frontier.ClassicTests.test_terrain_impacts_and_expiry) ... ok
 test_underwater_drag_and_weapon_upgrade (test_frontier.ClassicTests.test_underwater_drag_and_weapon_upgrade) ... ok
+test_wider_entrance_and_unchanged_later_terrain (test_frontier.ClassicTests.test_wider_entrance_and_unchanged_later_terrain) ... ok
 test_wreck_collision_fatal_and_shoot_to_survive (test_frontier.ClassicTests.test_wreck_collision_fatal_and_shoot_to_survive) ... ok
 test_wreck_sinks_and_impacts_terrain (test_frontier.ClassicTests.test_wreck_sinks_and_impacts_terrain) ... ok
 
 ----------------------------------------------------------------------
-Ran 54 tests in 23.949s
+Ran 56 tests in 27.118s
 
 OK

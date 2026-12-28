@@ -13,7 +13,7 @@ from terminal import Terminal, PALETTES
 from graphics import art, sprite, occupied, surface, bolt, MODES, landing_gear, wreck_frame, impact_frame
 from service import UPGRADES, UPGRADE_KEYS, START_SALVAGE, panel
 from exploration import prepare_secrets, open_secret, chart, CACHE_SALVAGE, meters
-from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END, METERS_PER_COLUMN, START_X, FORKS, UPPER_MAX, LOWER_MIN, branch_seed, FORK_SHARED, FORK_MERGE, FORK_TRANSITION
+from terrain import build, FIXED, LENGTH, ROUTE_REVISION, ENTRANCE_END, ENTRANCE_FLOOR_END, FIRST_SHELF_START, FIRST_SHELF_END, METERS_PER_COLUMN, START_X, FORKS, UPPER_MAX, LOWER_MIN, branch_seed, FORK_SHARED, FORK_MERGE, FORK_TRANSITION
 
 W, H = 80, 24
 TICK = .095 / .8  # 20% fewer game ticks per second than v0.5.0
@@ -126,10 +126,10 @@ class Impact:
     age: int=0
 
 class Route:
-    def __init__(self,seed,choices=(),opened=()):
+    def __init__(self,seed,choices=(),opened=(),*,legacy_entrance=False):
         self.seed=seed
         self.choices=tuple(choices)
-        self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones,self.islands,self.water=build(seed,self.choices)
+        self.top,self.bottom,self.fixed,self.shelves,self.narrow_zones,self.islands,self.water=build(seed,self.choices,legacy_entrance=legacy_entrance)
         self.secret_sites=prepare_secrets(seed,self.choices,self.top,self.bottom)
         self.opened=set()
         rng=random.Random(seed)
@@ -891,7 +891,7 @@ def read_checkpoint():
         x=o["mile"]+o["x"]
         rev=o.get("route_revision")
         # Older saves can migrate only before the first altered approach.
-        if rev not in (ROUTE_REVISION,6,5,4) and not ((rev==3 and x<FORKS[0]-36) or (rev==2 and ENTRANCE_END<=x<FORKS[0]-36)):return None
+        if rev not in (ROUTE_REVISION,7,6,5,4) and not ((rev==3 and x<FORKS[0]-36) or (rev==2 and ENTRANCE_END<=x<FORKS[0]-36)):return None
         choices=o.get("choices",[])
         if not isinstance(choices,list) or any(c not in ("U","D") for c in choices):return None
         surveyed=o.get("surveyed",x)
@@ -916,6 +916,26 @@ def read_checkpoint():
         if not isinstance(bands,list) or any(type(v) is not int or not 0<=v<=20 for v in bands):return None
         if not isinstance(claimed,list) or len(claimed)>500 or any(not isinstance(v,str) or len(v)>32 for v in claimed):return None
         route=Route(o["seed"],choices,opened)
+        # Only relocate a verified old landing affected by the entrance edit.
+        # All later beacons and inventory stay intact. Never accept an
+        # arbitrary invalid station or malformed saved y coordinate.
+        if rev in (7,6,5,4):
+            invalid=[v for v in stations if not route.flat(v)]
+            landing_changed=not route.flat(x) or o["y"]!=route.landing_y(x)
+            if invalid or landing_changed:
+                old=Route(o["seed"],choices,opened,legacy_entrance=True)
+                affected=lambda v: v<ENTRANCE_FLOOR_END+3 and old.flat(v)
+                if any(not affected(v) for v in invalid):return None
+                if landing_changed and (not affected(x) or o["y"]!=old.landing_y(x)):return None
+                new_shelf=[v for v in range(FIRST_SHELF_START,FIRST_SHELF_END+1) if route.flat(v)]
+                if not new_shelf:return None
+                def replacement(v):
+                    return min(new_shelf,key=lambda p:abs(p-v))
+                stations=[replacement(v) if v in invalid else v for v in stations]
+                if landing_changed:
+                    x=replacement(x) if not route.flat(x) else x
+                    o=dict(o,mile=x-START_X,x=START_X,y=route.landing_y(x))
+                surveyed=max([surveyed,x]+stations)
         if any(not route.flat(v) for v in stations):return None
         if route.flat(x) and o["y"]==route.landing_y(x):
             return dict(o,route_revision=ROUTE_REVISION,choices=choices,upgrades=upgrades,salvage=salvage,service_bands=bands,claimed=claimed,
@@ -939,7 +959,7 @@ def intro(seed,checkpoint,graphics="unicode"):
     rows={4:"P H O S P H O R   F R O N T I E R",
           6:art(graphics)["ship"][0],
           
-          8:"A journey through the forbidden deep.  v0.9.3",
+          8:"A journey through the forbidden deep.  v0.9.4",
           10:"7 8 9       Keypad sets the flight direction.",
           11:"4 5 6       5 levels out; arrows also work.",
           12:"1 2 3       W/S curve up/down; A/D fire left/right.",
@@ -994,7 +1014,7 @@ def practice_game(seed,number,choices=(),graphics="unicode",assist=False):
 def service_practice(seed=42,graphics="unicode",assist=False,auto_menu=False):
     g=Game(seed,assist,graphics=graphics,auto_menu=auto_menu)
     g.practice=True
-    g.mile=next(x for x in range(37,47) if g.route.flat(x))-g.x
+    g.mile=next(x for x in range(FIRST_SHELF_START,FIRST_SHELF_END+1) if g.route.flat(x))-g.x
     g.hull=1
     g.land()
     return g
@@ -1031,7 +1051,7 @@ def chart_preview(seed=42,graphics="unicode"):
     g.practice=True
     g.choices=["U","D"];g.route=Route(seed,g.choices,["U"])
     g.collected_secrets={"U"};g.sighted_secrets={"U"};g.salvage=7
-    g.stations={x for x in (40,FORKS[0]+107,FORKS[1]+107) if g.route.flat(x)}
+    g.stations={x for x in ((FIRST_SHELF_START+FIRST_SHELF_END)//2,FORKS[0]+107,FORKS[1]+107) if g.route.flat(x)}
     g.mile=FORKS[1]+107-g.x
     g.y=g.route.landing_y(g.wx);g.landed=g.repaired=g.gear=True
     g.record_survey();g.open_chart()

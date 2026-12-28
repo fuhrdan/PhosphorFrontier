@@ -1,8 +1,8 @@
 PASS: W curved hit, D clears falling wreck, A does not open chart, V/Tab chart.
 PASS: S curves into the lower target and creates a wreck.
 PASS: actual terminal rows show a horizontal launch followed by rising and diving arcs.
-PASS: 50% actual 4-tick projectile interval 0.950s (target 0.950s).
-PASS: 100% actual 4-tick projectile interval 0.476s (target 0.475s).
+PASS: 50% actual 4-tick projectile interval 0.951s (target 0.950s).
+PASS: 100% actual 4-tick projectile interval 0.475s (target 0.475s).
 PASS: 200% actual 4-tick projectile interval 0.238s (target 0.237s).
 PASS: 400% actual 4-tick projectile interval 0.119s (target 0.119s).
 PASS: 1% speed starts the drill, pauses, and quits responsively.

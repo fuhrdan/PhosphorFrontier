@@ -32,7 +32,7 @@ class ClassicTests(unittest.TestCase):
     def test_land_repair_and_restart(self):
         g=Game(42)
         g.route.enemies=[]
-        g.x=next(x for x in range(8,56) if all(g.route.flat(x+i) for i in range(4)))
+        g.mile=next(x for x in range(FIRST_SHELF_START,FIRST_SHELF_END+1) if all(g.route.flat(x+i) for i in range(4)))-g.x
         g.damage("hit");g.y=g.route.landing_y(g.wx)-1
         for _ in range(3):g.step(["2"])
         self.assertTrue(g.landed)
@@ -395,7 +395,7 @@ class ClassicTests(unittest.TestCase):
         for mode in MODES:
             g=Game(42,graphics=mode)
             g.route.enemies=[]
-            g.x=next(x for x in range(8,55) if all(g.route.flat(x+i) for i in range(5)))
+            g.mile=next(x for x in range(FIRST_SHELF_START,FIRST_SHELF_END+1) if all(g.route.flat(x+i) for i in range(5)))-g.x
             g.y=g.route.landing_y(g.wx)-2
             g.step(["2"])
             self.assertFalse(g.gear)
@@ -430,16 +430,16 @@ class ClassicTests(unittest.TestCase):
             g=Game(42,graphics=mode)
             r=g.route
             self.assertTrue(all(r.top[x]==-1 for x in range(60)))
-            self.assertTrue(all(r.bottom[x]==H for x in range(31)))
-            self.assertFalse(any(r.flat(x) for x in range(31)))
+            self.assertTrue(all(r.bottom[x]==H for x in range(44)))
+            self.assertFalse(any(r.flat(x) for x in range(44)))
             self.assertTrue(r.fit(g.wx,0))
             self.assertTrue(r.fit(g.wx,H-1))
             frame=g.render().splitlines()
             for y,row in enumerate(frame[:-1]):
-                for x,ch in enumerate(row[:30]):
+                for x,ch in enumerate(row[:42]):
                     self.assertEqual(ch,g.craft()[0][x-13] if y==g.y and 13<=x<18 else " ")
             self.assertTrue(any(ch!=" " for row in frame[:8] for ch in row[66:]))
-            self.assertTrue(any(r.flat(x) for x in range(37,47)))
+            self.assertTrue(any(r.flat(x) for x in range(FIRST_SHELF_START,FIRST_SHELF_END+1)))
             g.route.enemies=[]
             g.y=0
             for _ in range(4):g.step(["8"])
@@ -451,6 +451,58 @@ class ClassicTests(unittest.TestCase):
             self.assertFalse(g.gear)
             self.assertFalse(g.landed)
             self.assertFalse(g.finished)
+    def test_wider_entrance_and_unchanged_later_terrain(self):
+        from terrain import OPEN_FLOOR_UNTIL
+        for seed,history in ((1,""),(42,"UDUDU"),(90,"DDDDD")):
+            r=Route(seed,history);old=Route(seed,history,legacy_entrance=True)
+            self.assertEqual(r.top,old.top)
+            self.assertEqual(r.bottom[ENTRANCE_FLOOR_END:],old.bottom[ENTRANCE_FLOOR_END:])
+            self.assertEqual(r.islands,old.islands)
+            self.assertEqual(r.water,old.water)
+            first_ground=next(x for x,y in enumerate(r.bottom) if y<H)
+            old_first=next(x for x,y in enumerate(old.bottom) if y<H)
+            self.assertEqual(first_ground,OPEN_FLOOR_UNTIL+1)
+            self.assertEqual(first_ground-old_first,12)
+            self.assertTrue(all(r.bottom[x]>=old.bottom[x] for x in range(44)))
+            self.assertEqual(r.bottom[FIRST_SHELF_START:FIRST_SHELF_END+1],[18]*11)
+            self.assertTrue(r.flat((FIRST_SHELF_START+FIRST_SHELF_END)//2))
+            self.assertTrue(all(abs(a-b)<=1 for a,b in zip(r.bottom,r.bottom[1:])))
+            self.assertTrue(all(b-a>=7 for a,b in zip(r.top,r.bottom)))
+
+    def test_opening_checkpoint_migration(self):
+        old=Route(42,legacy_entrance=True)
+        r=Route(42)
+        old_x=40
+        self.assertTrue(old.flat(old_x));self.assertFalse(r.flat(old_x))
+        with tempfile.TemporaryDirectory() as d:
+            with patch("frontier.SAVE",Path(d)/"FRONTIER.DAT"):
+                cp=dict(route_revision=7,seed=42,mile=old_x-15,x=15,y=old.landing_y(old_x),
+                        choices=[],upgrades=["hull"],salvage=9,stations=[old_x],surveyed=old_x)
+                write_checkpoint(cp)
+                migrated=read_checkpoint()
+                self.assertIsNotNone(migrated)
+                g=Game(42,checkpoint=migrated)
+                self.assertTrue(g.landed and g.repaired)
+                self.assertTrue(FIRST_SHELF_START<=g.wx<=FIRST_SHELF_END)
+                self.assertEqual(g.salvage,9);self.assertEqual(g.upgrades,{"hull"})
+                self.assertIn(g.wx,g.stations)
+                self.assertGreaterEqual(g.surveyed,g.wx)
+                # A later save keeps its exact position and only moves its old entrance beacon.
+                later=next(v for v in range(120,150) if r.flat(v))
+                cp.update(mile=later-15,y=r.landing_y(later),stations=[old_x,later],surveyed=later)
+                write_checkpoint(cp);migrated=read_checkpoint()
+                self.assertIsNotNone(migrated)
+                self.assertEqual(migrated["mile"]+migrated["x"],later)
+                self.assertEqual(migrated["surveyed"],later)
+                self.assertEqual(len(migrated["stations"]),2)
+                self.assertNotIn(old_x,migrated["stations"])
+                self.assertTrue(all(r.flat(v) for v in migrated["stations"]))
+                # Malformed positions are not relocated.
+                write_checkpoint(dict(cp,stations=[10,later]))
+                self.assertIsNone(read_checkpoint())
+                write_checkpoint(dict(cp,y=cp["y"]-1))
+                self.assertIsNone(read_checkpoint())
+
     def test_checkpoint_entrance_revision(self):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/"FRONTIER.DAT"

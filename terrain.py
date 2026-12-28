@@ -14,7 +14,7 @@ FIXED=[
     (1540,LENGTH,((32,66),(86,118))),
 ]
 MIN_GAP=7
-ROUTE_REVISION=7
+ROUTE_REVISION=8
 METERS_PER_COLUMN=5
 START_X=15
 FORK_INTERVAL=1500
@@ -25,6 +25,10 @@ FORK_SHARED=46
 FORK_MERGE=60
 FORK_TRANSITION=92
 ENTRANCE_END=70
+ENTRANCE_FLOOR_END=86
+OPEN_FLOOR_UNTIL=43
+FIRST_SHELF_START=59
+FIRST_SHELF_END=69
 OPEN_ROOF=-1
 OPEN_FLOOR=24
 
@@ -102,23 +106,34 @@ def _section(n,rng,zones,first=False,last=False):
     requested[0]=requested[-1]=4
     return _limit_slopes(requested),floor,pads
 
-def _open_entrance(roof,floor,pads):
-    """Original surface approach: blank sky, rising ground, then a cave roof.
+def _open_entrance(roof,floor,pads,legacy=False):
+    """Open surface approach with a later, gentler rising floor.
 
-    Offscreen profiles are the limits of the flight field, not landable terrain.
-    Blend back to the existing fixed cave by column 70.
+    The ceiling keeps its original approach. The floor stays below the
+    screen longer, climbs one row every three columns, then meets a short
+    landing shelf. It blends back into the original fixed floor by x=86.
+    The legacy option is only for validating pre-v0.9.4 checkpoints.
     """
     for x in range(ENTRANCE_END):
         roof[x]=max(OPEN_ROOF,roof[ENTRANCE_END]-(ENTRANCE_END-x))
-    # An incline enters from below, then a small first recovery shelf.
-    for x in range(48):
-        if x<37:floor[x]=min(OPEN_FLOOR,18+37-x)
-        elif x<=46:floor[x]=18
-        else:floor[x]=19
-    pads[:]=[(37,46)]+[(a,b) for a,b in pads if a>=48]
+    if legacy:
+        for x in range(48):
+            if x<37:floor[x]=min(OPEN_FLOOR,18+37-x)
+            elif x<=46:floor[x]=18
+            else:floor[x]=19
+        pads[:]=[(37,46)]+[(a,b) for a,b in pads if a>=48]
+        return
 
+    original_end=floor[ENTRANCE_FLOOR_END]
+    for x in range(ENTRANCE_FLOOR_END):
+        if x<=OPEN_FLOOR_UNTIL:floor[x]=OPEN_FLOOR
+        elif x<FIRST_SHELF_START:floor[x]=23-(x-OPEN_FLOOR_UNTIL-1)//3
+        elif x<=FIRST_SHELF_END:floor[x]=18
+        else:
+            floor[x]=_blend(18,original_end,x-FIRST_SHELF_END,ENTRANCE_FLOOR_END-FIRST_SHELF_END)
+    pads[:]=[(FIRST_SHELF_START,FIRST_SHELF_END)]+[(a,b) for a,b in pads if a>=ENTRANCE_FLOOR_END]
 
-def _base_build(seed):
+def _base_build(seed,legacy_entrance=False):
     roof=[0]*LENGTH;floor=[0]*LENGTH;fixed=[False]*LENGTH
     pads=[];zones=[]
     sections=[]
@@ -136,7 +151,7 @@ def _base_build(seed):
         fixed[a:b]=[known]*(b-a)
         pads.extend((a+u,a+v) for u,v in p)
         zones.extend((a+u,a+v) for u,v in z)
-    _open_entrance(roof,floor,pads)
+    _open_entrance(roof,floor,pads,legacy_entrance)
     return roof,floor,fixed,pads,zones
 
 def _blend(a,b,i,n):
@@ -195,9 +210,9 @@ def _recovery_shelf(roof,floor,f,pads):
             roof[x]=_blend(5,roof_b,x-a-20,10)
     pads.append((a+10,a+20))
 
-def build(seed,choices=()):
+def build(seed,choices=(),*,legacy_entrance=False):
     """Original branching rock contours and seeded upper/lower habitats."""
-    roof,floor,fixed,pads,zones=_base_build(seed)
+    roof,floor,fixed,pads,zones=_base_build(seed,legacy_entrance)
     islands={};water={}
     for i,f in enumerate(FORKS):
         history=choices[:i]

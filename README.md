@@ -1,4 +1,4 @@
-# PHOSPHOR FRONTIER v0.9.3 — Curved Fire & Adjustable Speed
+# PHOSPHOR FRONTIER v0.9.4 — Wider Approach
 
 An original scrolling cavern expedition with literal character-cell art. No
 custom font, image sprites, private-use code points, browser, graphics window,
@@ -75,14 +75,37 @@ Choose R at the
 title screen to resume a serviced landing; N selects a new seed. Assist mode
 is optional and prevents damage. Demo and all practice modes never write checkpoints.
 
-**Save compatibility:** v0.9.3 retains the complete route history even when
+**Save compatibility:** v0.9.4 retains the complete route history even when
 returning to an earlier beacon, plus the explored distance, recorded beacons,
 opened and sighted secret passages, recovered caches, salvage and upgrades.
 v0.8.0 and eligible older saves migrate only if their saved landing coordinates
 still form a valid shelf. Their initial chart contains the current serviced
-landing and prior route choices. Changed terrain can invalidate an old landing;
-the game refuses unsafe saves instead of moving the craft. Copy FRONTIER.DAT
+landing and prior route choices. For v0.9.4, a verified old entrance landing or beacon affected by the
+wider approach migrates to a safe replacement shelf. The later expedition,
+upgrades and salvage remain intact. Other invalid landings are rejected. Copy FRONTIER.DAT
 into the new version folder if you want to try resuming.
+
+## What's new in v0.9.4 — Wider Approach
+
+- The opening remains fully open below the ship for 12 more terrain columns
+  (60m farther into the expedition).
+- The first incline now rises one row per three columns rather than one
+  row per column; the first short recovery shelf sits farther ahead.
+- The original ceiling profile remains unchanged, and the floor rejoins
+  the original fixed terrain at world column 86. Tight caves, forks,
+  underwater areas, enemies, weapons and speed settings are unchanged
+  outside the opening.
+- The first verified pre-v0.9.4 landing beacon migrates to a safe replacement
+  shelf when necessary. Later valid checkpoint positions are preserved.
+- Practice service and preview charts use the relocated first shelf.
+
+Compare the actual terminal snapshots:
+
+```cmd
+PLAY.cmd --seed 42 --snapshot 0
+PLAY.cmd --seed 42 --snapshot 22
+PLAY.cmd --seed 42 --palette green -speed 50
+```
 
 ## What's new in v0.9.2 — Curved Fire
 
@@ -407,6 +430,8 @@ adjacent and normal-distance impacts, hostile impacts, wreck animation,
 fatal debris collision, second-shot survival, submerged sinking, pause
 behavior, all three graphics modes, and the isolated combat drill.
 v0.9.3 adds range, default, tick interval and actual command-line parsing tests.
+v0.9.4 tests the later and gentler entrance rise, unchanged downstream
+terrain, legal replacement shelf, and validated checkpoint migration.
 See TEST-RESULTS.txt for the actual full regression output.
 The separate POSIX smoke script (python smoke_terminal.py) verified real
 terminal W/S input, second-hit clearing, V/Tab chart controls, the empty
